@@ -167,14 +167,24 @@ int RewriteIps(uint8_t* data, size_t size, uint32_t from, uint32_t to) {
   return changed;
 }
 
-void RewriteIncoming(uint8_t* data, size_t size, const PeerInfo& peer) {
+// Solo hace falta en la búsqueda de partidas: la respuesta trae la IP del
+// anfitrión. En lo demás no tocamos nada (si el juego usa la IP real de otro
+// jugador, el túnel también la reconoce).
+void RewriteDiscovery(uint8_t* data, size_t size, const PeerInfo& peer) {
   static int logged = 0;
-  const int a = RewriteIps(data, size, peer.realIp, peer.fakeIp);
-  const int b = RewriteIps(data, size, g_myFake, g_myReal);
-  if ((a > 0 || b > 0) && logged < 10) {
+  const int theirs = RewriteIps(data, size, peer.realIp, peer.fakeIp);
+  const int mine = RewriteIps(data, size, g_myFake, g_myReal);
+  if ((theirs > 0 || mine > 0) && logged < 10) {
     ++logged;
-    log::Info("[Túnel] Cambié {} IP(s) dentro de un mensaje de {} bytes", a + b, size);
+    log::Info("[Túnel] Búsqueda de partidas: cambié {} IP de {} y {} mía en un mensaje de {} bytes", theirs,
+              IpText(peer.realIp), mine, size);
   }
+}
+
+// Que el sistema no junte mensajes pequeños para mandarlos después.
+void SendRightAway(SOCKET s) {
+  const BOOL on = TRUE;
+  setsockopt(s, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&on), sizeof(on));
 }
 
 bool SendFrame(uint64_t to, Header header, const void* payload, size_t size, bool reliable, int channel) {
@@ -335,6 +345,7 @@ void OpenRemoteStream(const PeerInfo& peer, const Header& h) {
     SendFrame(peer.id, close, nullptr, 0, true, kTcpChannel);
     return;
   }
+  SendRightAway(s);
   g_acceptPortToFake[LocalPort(s)] = Address(peer.fakeIp, h.srcPort);
   g_streams[key] = s;
   log::Info("[Túnel] {} abrió la conexión {} hacia mi puerto {}", IpText(peer.fakeIp), h.stream, h.dstPort);
@@ -360,7 +371,9 @@ void HandleFrame(uint64_t from, uint8_t* data, uint32_t size) {
       if (relay == INVALID_SOCKET) {
         return;
       }
-      RewriteIncoming(payload, payloadSize, *peer);
+      if (h.srcPort == kDiscoveryPort || h.dstPort == kDiscoveryPort) {
+        RewriteDiscovery(payload, payloadSize, *peer);
+      }
       const sockaddr_in target = Address(Loopback(), h.dstPort);
       sendto(relay, reinterpret_cast<const char*>(payload), static_cast<int>(payloadSize), 0,
              reinterpret_cast<const sockaddr*>(&target), sizeof(target));
@@ -376,7 +389,6 @@ void HandleFrame(uint64_t from, uint8_t* data, uint32_t size) {
       if (it == g_streams.end()) {
         return;
       }
-      RewriteIncoming(payload, payloadSize, *peer);
       size_t sent = 0;
       while (sent < payloadSize) {
         const int n = send(it->second, reinterpret_cast<const char*>(payload + sent),
@@ -430,6 +442,7 @@ void ServeSockets() {
       const SOCKET accepted = accept(it->listener, nullptr, nullptr);
       closesocket(it->listener);
       if (accepted != INVALID_SOCKET) {
+        SendRightAway(accepted);
         g_streams[{it->peer, it->id, true}] = accepted;
         const Header h{Kind::Open, kFromOpener, LocalPort(it->game), it->dstPort, it->id};
         std::vector<uint8_t> frame(sizeof(Header));
