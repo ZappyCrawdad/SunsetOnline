@@ -2,7 +2,7 @@
 
 Mod para intentar devolver el multijugador (Chaos Squad) a Sunset Overdrive en Steam PC.
 
-**Versión 0.48.0: multijugador LAN funcionando entre dos PCs, y primer intento de Chaos Squad** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
+**Versión 0.49.0: multijugador LAN funcionando entre dos PCs, y Chaos Squad jugable en una PC** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
 (`SunsetOnline.log`), el mod puede usar las funciones de LAN del juego según `lan_role` en el
 `.ini`. En `commandline.txt` hacen falta `-lan` y `-cryptography none` en **todas** las PCs
 (el cifrado de fábrica usaba una clave del servicio en línea, que ya no existe):
@@ -54,15 +54,24 @@ En las dos PCs, en tu copia de pruebas:
 
 El juego decide el "tipo de partida" en `ModeLobby_StartGame` (0 = campaña, 1 = Chaos Squad).
 En PC esa función sigue sabiendo arrancar Chaos Squad, pero nadie la llama con un 1: el menú y
-las cabinas que lo hacían en Xbox se quitaron. Con `chaos_squad=1` en `SunsetOnline.ini` (solo
-en quien hospeda), el mod cambia ese 0 por un 1, siempre que el juego tenga un mundo de
-Chaos Squad. Si no lo tiene, sigue con la campaña y lo apunta en el log (`[Chaos]`).
+las cabinas que lo hacían en Xbox se quitaron. Con `chaos_squad=1` en `SunsetOnline.ini`, el mod
+agrega **Jugar Pelotón Caos** al menú principal (`title_menu.cpp`). "Continuar" sigue siendo la
+campaña. La opción carga tu partida más reciente, así que hace falta tener una guardada.
 
-Estado (0.48): se juegan misiones, sale la puntuación y la votación de la siguiente (probado con una
-sola PC en la 0.47). Falta probarlo entre dos PCs.
+Estado: se juegan misiones, sale la puntuación y la votación de la siguiente (probado con una sola
+PC en la 0.47). El menú, los nombres y los perfiles de la 0.49 faltan por probar en el juego, y la
+ronda completa falta probarla entre dos PCs.
 
-**Salir de Chaos Squad:** mantén pulsados Back + Start en el mando, o Ctrl + F10 en el teclado,
-durante 1.5 segundos. Vuelve al menú principal. Solo funciona en el anfitrión.
+**Salir de Chaos Squad:** menú de pausa, Opciones, última opción (**Salir de Pelotón Caos**). Es la
+opción del juego para volver al menú principal; solo cambiamos su texto (`menu_texts.cpp`).
+
+**Nombres y perfiles (`player_identity.cpp`):** cada PC se presenta con su nombre de Steam y su
+SteamID. Los ven los demás jugadores de la partida. "Ver gamertag" en la puntuación abre ese perfil
+en la capa de Steam (shift + tab).
+
+El menú principal es un archivo de Flash (`title.gfx`). El cambio se hace en memoria cuando el juego
+lo abre: los archivos del juego no se tocan. Si no es el archivo esperado, no se cambia nada y
+"Continuar" entra a Chaos Squad, como en la 0.48.
 
 Cómo funciona: el "director" (`GameManagerRiotSquad`, paso actual en el byte +0x88) lleva la ronda.
 Para prepararla necesita la lista de zonas activas de la partida. En Xbox la llenaba el

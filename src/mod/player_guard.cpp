@@ -1,4 +1,5 @@
 #include "mod/player_guard.hpp"
+#include "mod/chaos_session.hpp"
 
 #include "core/log.hpp"
 #include "core/memory.hpp"
@@ -63,7 +64,6 @@ constexpr int kReportsPerSpawn = 10;       // ...y cuántas veces tras aparecer.
 using Vec3 = std::array<float, 3>;
 
 uintptr_t g_exeBase = 0;
-bool g_enabled = false;
 Matrix g_spawn{};
 bool g_hasSpawn = false;
 Vec3 g_last{};
@@ -154,10 +154,7 @@ void Rescue(void* actor, const Vec3& from) {
 
 }  // namespace
 
-void Init(uintptr_t exeBase, bool enabled) {
-  g_exeBase = exeBase;
-  g_enabled = enabled;
-}
+void Init(uintptr_t exeBase) { g_exeBase = exeBase; }
 
 void OnSpawn(const Matrix& where) {
   g_spawn = where;
@@ -176,7 +173,7 @@ void WarpDetour(void* processor, const Matrix* where, bool flag, void* attachedT
   RtlCaptureStackBackTrace(1, 4, callers, nullptr);
   auto rva = [&](int i) { return callers[i] ? reinterpret_cast<uintptr_t>(callers[i]) - g_exeBase : 0; };
   const Vec3 target = PositionOf(*where);
-  const bool blocked = g_enabled && g_hasSpawn && Distance(target, Vec3{}) < kCenterRadius;
+  const bool blocked = chaos_session::Active() && g_hasSpawn && Distance(target, Vec3{}) < kCenterRadius;
   log::Info("[Jugador] Teletransporte a ({:.1f}, {:.1f}, {:.1f}){} | pedido desde +0x{:X}, +0x{:X}, +0x{:X}, +0x{:X}", target[0],
             target[1], target[2], blocked ? " IGNORADO: es el centro del mapa" : "", rva(0), rva(1), rva(2), rva(3));
   if (!blocked) {
@@ -185,7 +182,7 @@ void WarpDetour(void* processor, const Matrix* where, bool flag, void* attachedT
 }
 
 void Update(float dt) {
-  if (!g_enabled || !g_hasSpawn) {
+  if (!chaos_session::Active() || !g_hasSpawn) {
     return;
   }
   void* actor = FindLocalActor();

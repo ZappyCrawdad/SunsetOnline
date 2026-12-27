@@ -25,8 +25,8 @@ struct Config {
   // buscarse, 3 = buscar y unirse. Ver mod/lan_experiment.hpp.
   int lanRole = 0;
 
-  // Experimental: al empezar partida, arrancar Chaos Squad en vez de la
-  // campaña (ver mod/chaos_squad.hpp). La copia N usa chaos_squad_N si existe.
+  // Experimental: ofrecer Chaos Squad en el menú principal (ver
+  // mod/title_menu.hpp y mod/chaos_squad.hpp). La copia N usa chaos_squad_N si existe.
   bool chaosSquad = false;
   // Zona de la ciudad para Chaos Squad cuando nadie la elige (0 = la primera).
   int chaosArea = 0;

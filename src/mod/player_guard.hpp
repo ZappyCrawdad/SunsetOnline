@@ -25,7 +25,7 @@ extern const std::array<uint8_t, 10> kWarpExpected;
 void WarpDetour(void* processor, const Matrix* where, bool flag, void* attachedTo, uint32_t extra);
 extern void (*g_originalWarp)(void*, const Matrix*, bool, void*, uint32_t);
 
-void Init(uintptr_t exeBase, bool enabled);
+void Init(uintptr_t exeBase);
 
 // El juego acaba de elegir dónde aparece el jugador.
 void OnSpawn(const Matrix& where);

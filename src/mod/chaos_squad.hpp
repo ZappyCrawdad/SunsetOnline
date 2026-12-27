@@ -10,8 +10,8 @@
 //     todavía sabe arrancar el tipo 1, pero en PC nadie la llama con un 1: el
 //     menú y las cabinas que lo hacían en Xbox se quitaron.
 //
-// Este módulo desvía ModeLobby_StartGame y, si chaos_squad = 1 en el .ini,
-// cambia el 0 por un 1. Antes comprueba que el juego tenga algún mundo de
+// Este módulo desvía ModeLobby_StartGame y, si el jugador eligió Chaos Squad en
+// el menú principal (ver title_menu.hpp), cambia el 0 por un 1. Antes comprueba que el juego tenga algún mundo de
 // Chaos Squad; si no lo tiene, deja la campaña normal y lo apunta en el log.
 //
 // También observa al "director" de Chaos Squad (GameManagerRiotSquad) y

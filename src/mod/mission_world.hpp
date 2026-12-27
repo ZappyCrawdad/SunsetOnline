@@ -26,7 +26,7 @@ namespace so::mission_world {
 extern const uintptr_t kWorldStartRva;
 extern const std::array<uint8_t, 7> kWorldStartExpected;
 
-void Init(uintptr_t exeBase, bool enabled);
+void Init(uintptr_t exeBase);
 
 // Sustituye a MissionSystem::OnWorldStart(gestor).
 void WorldStartDetour(void* missionManager);

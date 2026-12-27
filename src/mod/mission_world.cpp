@@ -1,4 +1,5 @@
 #include "mod/mission_world.hpp"
+#include "mod/chaos_session.hpp"
 
 #include "core/log.hpp"
 #include "core/memory.hpp"
@@ -74,7 +75,6 @@ constexpr std::string_view kCollectiblePrefix = "COLL_";  // Coleccionables: sie
 bool IsRiotMission(std::string_view name) { return name.starts_with("RS_") || name.starts_with("CS_"); }
 
 uintptr_t g_exeBase = 0;
-bool g_enabled = false;
 
 template <class T>
 T& Field(void* object, size_t offset) {
@@ -189,15 +189,12 @@ void ForceFinishedCity(void* manager) {
 
 }  // namespace
 
-void Init(uintptr_t exeBase, bool enabled) {
-  g_exeBase = exeBase;
-  g_enabled = enabled;
-}
+void Init(uintptr_t exeBase) { g_exeBase = exeBase; }
 
 void WorldStartDetour(void* missionManager) {
   const int gameType = reinterpret_cast<int (*)()>(g_exeBase + kGetGameTypeRva)();
   campaign_guard::Release();  // Cada partida empieza sin foto.
-  if (!g_enabled || gameType != kGameTypeChaosSquad) {
+  if (!chaos_session::Active() || gameType != kGameTypeChaosSquad) {
     g_originalWorldStart(missionManager);
     return;
   }

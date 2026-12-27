@@ -1,11 +1,14 @@
 #include "mod/chaos_squad.hpp"
 
-#include "core/call_hook.hpp"
+#include "core/hook_installer.hpp"
 #include "core/log.hpp"
 #include "mod/campaign_guard.hpp"
+#include "mod/chaos_session.hpp"
+#include "mod/menu_texts.hpp"
 #include "mod/mission_world.hpp"
 #include "mod/player_guard.hpp"
-#include "mod/session_exit.hpp"
+#include "mod/player_identity.hpp"
+#include "mod/title_menu.hpp"
 
 #include <array>
 #include <string>
@@ -159,8 +162,8 @@ ChooseSpawnFn g_originalChooseSpawn = nullptr;
 CheckpointWarpFn g_originalCheckpointWarp = nullptr;
 SetNetCheckpointFn g_originalSetNetCheckpoint = nullptr;
 void* g_startPointSetFor = nullptr;  // Director al que ya le pusimos el punto de inicio.
-bool g_enabled = false;
 int g_areaIndex = 0;
+bool g_areaSelectedByUs = false;  // La opción "-area" la pusimos nosotros.
 void* g_preparedFor = nullptr;  // Director al que ya preparamos la ronda (en este paso 2).
 uint32_t g_nextMission = 0;     // Siguiente misión a elegir (vamos en orden).
 StartGameFn g_originalStartGame = nullptr;
@@ -192,7 +195,16 @@ void SelectArea() {
   const size_t index = static_cast<size_t>(g_areaIndex) < kAreaNames.size() ? static_cast<size_t>(g_areaIndex) : 0;
   names[0] = kAreaNames[index];
   count = 1;
+  g_areaSelectedByUs = true;
   log::Info("[Chaos] Zona pedida al juego: {} (como la opción -area)", kAreaNames[index]);
+}
+
+// La campaña no debe heredar la zona de Chaos Squad de una partida anterior.
+void ClearSelectedArea() {
+  if (g_areaSelectedByUs) {
+    *reinterpret_cast<int*>(g_exeBase + kAreaOptionCountRva) = 0;
+    g_areaSelectedByUs = false;
+  }
 }
 
 int CountActiveAreas() {
@@ -217,10 +229,17 @@ void EnsureActiveArea() {
   log::Info("[Chaos] La partida ya existía sin zonas; le puse {} (ahora tiene {})", count, CountActiveAreas());
 }
 
+// ¿Esta partida debe ser de Chaos Squad? Sí, si el jugador lo eligió en el menú.
+// Si no pudimos poner la opción en el menú, como antes: siempre que esté activado.
+bool WantsChaosSquad() {
+  const bool requested = chaos_session::TakeRequest();
+  return chaos_session::Enabled() && (requested || !title_menu::Ready());
+}
+
 // El juego llama aquí (en su propio hilo) cuando va a empezar una partida.
 void StartGameDetour(void* lobby, int gameType, bool showPrompt) {
   log::Info("[Chaos] El juego va a empezar una partida de tipo {} ({})", gameType, GameTypeName(gameType));
-  if (g_enabled && gameType == kGameTypeCampaign) {
+  if (gameType == kGameTypeCampaign && WantsChaosSquad()) {
     void* worldList = reinterpret_cast<void*>(g_exeBase + kWorldListRva);
     void* world = GameFunction<GetWorldFn>(kGetWorldRva)(worldList, 0, kGameTypeChaosSquad);
     if (world) {
@@ -232,8 +251,13 @@ void StartGameDetour(void* lobby, int gameType, bool showPrompt) {
       log::Warn("[Chaos] El juego no tiene ningún mundo de Chaos Squad cargado; sigo con la campaña");
     }
   }
+  const bool isChaos = gameType == kGameTypeChaosSquad;
+  chaos_session::SetActive(isChaos);
+  if (!isChaos) {
+    ClearSelectedArea();
+  }
   g_originalStartGame(lobby, gameType, showPrompt);
-  if (g_enabled && gameType == kGameTypeChaosSquad) {
+  if (isChaos) {
     EnsureActiveArea();
   }
   log::Info("[Chaos] Tipo de partida tras empezar: {}", GameFunction<GetGameTypeFn>(kGetGameTypeRva)());
@@ -343,7 +367,7 @@ uint8_t* FindMission(void* config, uint32_t hash) {
 // Si no lo hizo: si falta la zona, elegimos la del .ini; si la zona no tiene
 // "primera misión" disponible, convertimos una de sus misiones en primera.
 void PrepareRound(void* manager) {
-  if (!g_enabled) {
+  if (!chaos_session::Active()) {
     return;
   }
   void* config = Field<void*>(manager, kRiotConfigOffset);
@@ -467,7 +491,7 @@ void RiotUpdateDetour(void* manager, float dt) {
   }
   if (state != 0) {
     g_startPointSetFor = nullptr;
-  } else if (g_enabled && g_startPointSetFor != manager) {
+  } else if (chaos_session::Active() && g_startPointSetFor != manager) {
     // Paso 0: el mundo se está cargando. Es el momento de decir dónde empezamos.
     if (const uint32_t target = Field<uint32_t>(manager, kRiotSpawnTargetOffset)) {
       g_startPointSetFor = manager;
@@ -477,7 +501,6 @@ void RiotUpdateDetour(void* manager, float dt) {
   }
   g_originalRiotUpdate(manager, dt);
   player_guard::Update(dt);
-  session_exit::Update(manager);
   const RiotSnapshot now = TakeSnapshot(manager);
   if (!(now == g_lastRiot)) {
     log::Info("[Chaos] Director 0x{:X}: estado {} -> {} | autoridad = {} | listo = {} | zonas activas = {} "
@@ -499,7 +522,7 @@ void RiotUpdateDetour(void* manager, float dt) {
 void* ChooseSpawnDetour(void* manager, uint64_t* actor, Matrix* where, uint64_t savedActor, void* player) {
   const uint32_t target = Field<uint32_t>(manager, kRiotSpawnTargetOffset);
   const int state = Field<int8_t>(manager, kRiotStateOffset);
-  if (g_enabled && target != 0 && state <= kRiotStateFirstMission) {
+  if (chaos_session::Active() && target != 0 && state <= kRiotStateFirstMission) {
     SetStartPoint(target);
   }
   void* result = g_originalChooseSpawn(manager, actor, where, savedActor, player);
@@ -525,82 +548,48 @@ void* CheckpointWarpDetour(void* state, void* data, void* unused1, void* unused2
   return g_originalCheckpointWarp(state, data, unused1, unused2);
 }
 
-template <size_t N>
-bool InstallHook(const char* name, uintptr_t address, const std::array<uint8_t, N>& expected, const void* detour,
-                 void** original) {
-  switch (hook::HookFunction(address, expected, detour, original)) {
-    case hook::CallHookResult::NotReady:
-      return false;  // Lo intentamos otra vez en el siguiente Tick.
-    case hook::CallHookResult::Installed:
-      log::Info("[Chaos] Desvío de \"{}\" instalado", name);
-      return true;
-    case hook::CallHookResult::Failed:
-      log::Error("[Chaos] No se pudo instalar el desvío de \"{}\"", name);
-      return true;
-  }
-  return true;
-}
-
 }  // namespace
 
 ChaosSquad::ChaosSquad(const memory::Module& exe, bool enabled, int areaIndex) : exe_(exe) {
   g_exeBase = exe.base;
-  g_enabled = enabled;
   g_areaIndex = areaIndex;
-  mission_world::Init(exe.base, enabled);
-  player_guard::Init(exe.base, enabled);
+  chaos_session::Init(enabled);
+  mission_world::Init(exe.base);
+  player_guard::Init(exe.base);
   campaign_guard::Init(exe.base);
-  session_exit::Init(exe.base, enabled);
-  log::Info("[Chaos] Modo Chaos Squad {}", enabled ? "ACTIVADO (chaos_squad = 1)" : "desactivado; solo observo");
+  title_menu::Init(exe.base);
+  menu_texts::Init(exe.base);
+  player_identity::Init(exe.base);
+  log::Info("[Chaos] Modo Chaos Squad {}", enabled ? "ACTIVADO (chaos_squad = 1): se elige en el menú principal" : "desactivado; solo observo");
 }
 
 void ChaosSquad::Tick() {
+  title_menu::Tick();
+  menu_texts::Tick();
+  player_identity::Tick();
   if (!startHooked_) {
-    startHooked_ = InstallHook("empezar partida", exe_.base + kStartGameRva, kStartGameExpected,
-                               reinterpret_cast<const void*>(&StartGameDetour),
-                               reinterpret_cast<void**>(&g_originalStartGame));
-    // No sabemos si el juego crea la partida antes o después de "empezar
-    // partida", así que pedimos la zona ya mismo.
-    if (startHooked_ && g_enabled) {
-      SelectArea();
-    }
+    startHooked_ = hook::Install("Chaos", "empezar partida", exe_.base + kStartGameRva, kStartGameExpected, &StartGameDetour, &g_originalStartGame);
   }
   if (!updateHooked_) {
-    updateHooked_ = InstallHook("director de Chaos Squad", exe_.base + kRiotUpdateRva, kRiotUpdateExpected,
-                                reinterpret_cast<const void*>(&RiotUpdateDetour),
-                                reinterpret_cast<void**>(&g_originalRiotUpdate));
+    updateHooked_ = hook::Install("Chaos", "director de Chaos Squad", exe_.base + kRiotUpdateRva, kRiotUpdateExpected, &RiotUpdateDetour, &g_originalRiotUpdate);
   }
   if (!spawnHooked_) {
-    spawnHooked_ = InstallHook("elegir aparición", exe_.base + kChooseSpawnRva, kChooseSpawnExpected,
-                               reinterpret_cast<const void*>(&ChooseSpawnDetour),
-                               reinterpret_cast<void**>(&g_originalChooseSpawn));
+    spawnHooked_ = hook::Install("Chaos", "elegir aparición", exe_.base + kChooseSpawnRva, kChooseSpawnExpected, &ChooseSpawnDetour, &g_originalChooseSpawn);
   }
   if (!warpHooked_) {
-    warpHooked_ = InstallHook("teletransporte", exe_.base + kCheckpointWarpRva, kCheckpointWarpExpected,
-                              reinterpret_cast<const void*>(&CheckpointWarpDetour),
-                              reinterpret_cast<void**>(&g_originalCheckpointWarp));
+    warpHooked_ = hook::Install("Chaos", "teletransporte", exe_.base + kCheckpointWarpRva, kCheckpointWarpExpected, &CheckpointWarpDetour, &g_originalCheckpointWarp);
   }
   if (!checkpointHooked_) {
-    checkpointHooked_ = InstallHook("punto de la partida", exe_.base + kSetNetCheckpointRva, kSetNetCheckpointExpected,
-                                    reinterpret_cast<const void*>(&SetNetCheckpointDetour),
-                                    reinterpret_cast<void**>(&g_originalSetNetCheckpoint));
+    checkpointHooked_ = hook::Install("Chaos", "punto de la partida", exe_.base + kSetNetCheckpointRva, kSetNetCheckpointExpected, &SetNetCheckpointDetour, &g_originalSetNetCheckpoint);
   }
   if (!playerWarpHooked_) {
-    playerWarpHooked_ = InstallHook("teletransporte de guion", exe_.base + player_guard::kWarpRva, player_guard::kWarpExpected,
-                                    reinterpret_cast<const void*>(&player_guard::WarpDetour),
-                                    reinterpret_cast<void**>(&player_guard::g_originalWarp));
+    playerWarpHooked_ = hook::Install("Chaos", "teletransporte de guion", exe_.base + player_guard::kWarpRva, player_guard::kWarpExpected, &player_guard::WarpDetour, &player_guard::g_originalWarp);
   }
   if (!saveHooked_) {
-    saveHooked_ = InstallHook("guardado de misiones", exe_.base + campaign_guard::kSaveMissionsRva,
-                              campaign_guard::kSaveMissionsExpected,
-                              reinterpret_cast<const void*>(&campaign_guard::SaveMissionsDetour),
-                              reinterpret_cast<void**>(&campaign_guard::g_originalSaveMissions));
+    saveHooked_ = hook::Install("Chaos", "guardado de misiones", exe_.base + campaign_guard::kSaveMissionsRva, campaign_guard::kSaveMissionsExpected, &campaign_guard::SaveMissionsDetour, &campaign_guard::g_originalSaveMissions);
   }
   if (!missionsHooked_) {
-    missionsHooked_ = InstallHook("ciudad completada", exe_.base + mission_world::kWorldStartRva,
-                                  mission_world::kWorldStartExpected,
-                                  reinterpret_cast<const void*>(&mission_world::WorldStartDetour),
-                                  reinterpret_cast<void**>(&mission_world::g_originalWorldStart));
+    missionsHooked_ = hook::Install("Chaos", "ciudad completada", exe_.base + mission_world::kWorldStartRva, mission_world::kWorldStartExpected, &mission_world::WorldStartDetour, &mission_world::g_originalWorldStart);
   }
 }
 
