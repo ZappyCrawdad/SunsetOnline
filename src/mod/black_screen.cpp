@@ -85,7 +85,9 @@ void StartStep(void* fade, int32_t step, size_t secondsOffset) {
 }
 
 void ScriptFadeOutDetour(void* action, const void* data) {
-  g_darkness = game::session::PeerCount(g_exeBase) > 0 ? Darkness::Waiting : Darkness::None;
+  const uint32_t players = game::session::PlayerCount(g_exeBase);
+  log::Info("[Pantalla] Un guion funde a negro (jugadores en la partida: {})", players);
+  g_darkness = players > 1 ? Darkness::Waiting : Darkness::None;
   g_originalScriptFadeOut(action, data);
 }
 

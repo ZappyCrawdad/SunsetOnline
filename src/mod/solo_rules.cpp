@@ -31,7 +31,7 @@ SendSignalFn g_originalSendSignal = nullptr;
 void SendSignalDetour(uint32_t name, bool overNetwork, const char* text) {
   if (chaos_session::Active()) {
     if (name == kTeamWipe) {
-      if (game::session::PeerCount(g_exeBase) == 0) {
+      if (game::session::PlayingAlone(g_exeBase)) {
         log::Info("[Reglas] Moriste jugando solo: la misión sigue");
         return;
       }

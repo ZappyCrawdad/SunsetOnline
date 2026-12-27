@@ -13,6 +13,7 @@
 #include "mod/chaos_squad.hpp"
 #include "mod/code_gate.hpp"
 #include "mod/game_fixes.hpp"
+#include "mod/guest_exit.hpp"
 #include "mod/hang_watcher.hpp"
 #include "mod/lan_experiment.hpp"
 #include "mod/lan_host.hpp"
@@ -219,6 +220,7 @@ DWORD WINAPI ModMain(LPVOID self) {
 
   so::CodeGate codeGate(*exe);
   so::black_screen::Init(exe->base);
+  so::guest_exit::Init(exe->base);
 
   // Arreglos de errores del juego en red: siempre activos, solo tocan código conocido.
   so::GameFixes fixes(*exe);
@@ -268,6 +270,7 @@ DWORD WINAPI ModMain(LPVOID self) {
       fixes.Tick();
       chaos.Tick();
       so::black_screen::Tick();
+      so::guest_exit::Tick();
     }
     if (globals) {
       globals->Tick();
