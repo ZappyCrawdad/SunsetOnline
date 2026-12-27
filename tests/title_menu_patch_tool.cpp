@@ -17,8 +17,6 @@ int main(int argc, char** argv) {
   so::game::flash::Bytes bytes(std::istreambuf_iterator<char>(input), {});
   constexpr std::array options{
       so::game::title_menu_patch::Option{"LOC_ID_PLAY_CHAOS_SQUAD", "PLAY_CHAOS"},
-      so::game::title_menu_patch::Option{"SUNSETONLINE_OPEN_WORLD", "PLAY_OPEN_WORLD"},
-      so::game::title_menu_patch::Option{"SUNSETONLINE_NIGHT_DEFENSE", "PLAY_NIGHT_DEFENSE"},
   };
   if (!so::game::title_menu_patch::AddOptions(bytes, options)) {
     std::cerr << "no se pudo\n";

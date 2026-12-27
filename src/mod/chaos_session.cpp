@@ -5,35 +5,20 @@
 namespace so::chaos_session {
 namespace {
 
-using OptionalMode = std::optional<Mode>;
-
 std::atomic<bool> g_enabled{false};
-std::atomic<OptionalMode> g_requested{};
-std::atomic<OptionalMode> g_active{};
+std::atomic<bool> g_requested{false};
+std::atomic<bool> g_active{false};
 
 }  // namespace
-
-const char* ModeName(Mode mode) {
-  switch (mode) {
-    case Mode::ChaosSquad:
-      return "Pelotón Caos";
-    case Mode::OpenWorld:
-      return "Mundo abierto";
-    case Mode::NightDefense:
-      return "Defensa Nocturna";
-  }
-  return "desconocido";
-}
 
 void Init(bool enabled) { g_enabled = enabled; }
 bool Enabled() { return g_enabled; }
 
-void Request(Mode mode) { g_requested = mode; }
-void CancelRequest() { g_requested = std::nullopt; }
-std::optional<Mode> TakeRequest() { return g_requested.exchange(std::nullopt); }
+void Request() { g_requested = true; }
+void CancelRequest() { g_requested = false; }
+bool TakeRequest() { return g_requested.exchange(false); }
 
-void SetActive(std::optional<Mode> mode) { g_active = mode; }
-bool Active() { return g_active.load().has_value(); }
-bool Playing(Mode mode) { return g_active.load() == mode; }
+void SetActive(bool active) { g_active = active; }
+bool Active() { return g_active; }
 
 }  // namespace so::chaos_session

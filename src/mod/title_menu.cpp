@@ -6,7 +6,6 @@
 #include "game/title_menu_patch.hpp"
 #include "game/ui_file.hpp"
 #include "mod/chaos_session.hpp"
-#include "mod/menu_texts.hpp"
 
 #include <algorithm>
 #include <array>
@@ -41,16 +40,13 @@ constexpr uint32_t kStartCampaign = CommandHash("startCampaign");
 constexpr uint32_t kLoadSave = CommandHash("titleLoadSave");
 constexpr uint32_t kClose = CommandHash("close");
 
-// --- Las opciones que agregamos ----------------------------------------------
-struct ModeOption {
-  chaos_session::Mode mode;
-  game::title_menu_patch::Option option;
+// --- La opción que agregamos --------------------------------------------------
+// El menú muestra 6 opciones a la vez y el juego ya trae 5. Con una segunda
+// opción nuestra, "Salir" quedaría escondida y habría que bajar para verla.
+constexpr std::array kAddedOptions{
+    game::title_menu_patch::Option{"LOC_ID_PLAY_CHAOS_SQUAD", "PLAY_CHAOS"},  // Este texto ya es del juego.
 };
-constexpr std::array kModeOptions{
-    ModeOption{chaos_session::Mode::ChaosSquad, {"LOC_ID_PLAY_CHAOS_SQUAD", "PLAY_CHAOS"}},  // Este texto ya es del juego.
-    ModeOption{chaos_session::Mode::OpenWorld, {menu_texts::kOpenWorldKey, "PLAY_OPEN_WORLD"}},
-    ModeOption{chaos_session::Mode::NightDefense, {menu_texts::kNightDefenseKey, "PLAY_NIGHT_DEFENSE"}},
-};
+constexpr uint32_t kPlayChaos = CommandHash(kAddedOptions[0].command);
 
 uintptr_t g_exeBase = 0;
 bool g_openHooked = false;
@@ -76,15 +72,11 @@ bool IsTitleMenu(const char* path) {
 bool PrepareMenu(void* file) {
   auto bytes = game::ui_file::ReadAll(file);
   if (!bytes) {
-    log::Warn("[Menú] No pude leer el menú principal; no agrego las opciones");
+    log::Warn("[Menú] No pude leer el menú principal; no agrego la opción");
     return false;
   }
-  std::vector<game::title_menu_patch::Option> options;
-  for (const ModeOption& entry : kModeOptions) {
-    options.push_back(entry.option);
-  }
-  if (!game::title_menu_patch::AddOptions(*bytes, options)) {
-    log::Warn("[Menú] El menú principal no es el que esperaba ({} bytes); no agrego las opciones", bytes->size());
+  if (!game::title_menu_patch::AddOptions(*bytes, kAddedOptions)) {
+    log::Warn("[Menú] El menú principal no es el que esperaba ({} bytes); no agrego la opción", bytes->size());
     return false;
   }
   g_menu = std::move(*bytes);
@@ -92,7 +84,7 @@ bool PrepareMenu(void* file) {
 }
 
 // Devuelve el archivo que debe usar el juego: el nuestro, o el suyo si algo falla.
-void* WithModeOptions(void* opener, const char* path, int flags, int mode, void* file) {
+void* WithChaosOption(void* opener, const char* path, int flags, int mode, void* file) {
   if (g_menu.empty() && !PrepareMenu(file)) {
     // Quizá leímos una parte: el juego necesita el archivo desde el principio.
     game::ui_file::Release(g_exeBase, file);
@@ -100,39 +92,37 @@ void* WithModeOptions(void* opener, const char* path, int flags, int mode, void*
   }
   void* ours = game::ui_file::CreateFromMemory(g_exeBase, g_menu);
   if (!ours) {
-    log::Warn("[Menú] Sin memoria para el menú modificado; no agrego las opciones");
+    log::Warn("[Menú] Sin memoria para el menú modificado; no agrego la opción");
     game::ui_file::Release(g_exeBase, file);
     return g_originalOpenFile(opener, path, flags, mode);
   }
   game::ui_file::Release(g_exeBase, file);
   g_patched = true;
-  log::Info("[Menú] Opciones de multijugador agregadas al menú principal ({} bytes)", g_menu.size());
+  log::Info("[Menú] Opción \"Jugar Pelotón Caos\" agregada al menú principal ({} bytes)", g_menu.size());
   return ours;
 }
 
 void* OpenFileDetour(void* opener, const char* path, int flags, int mode) {
   void* file = g_originalOpenFile(opener, path, flags, mode);
   if (file && path && chaos_session::Enabled() && IsTitleMenu(path)) {
-    return WithModeOptions(opener, path, flags, mode, file);
+    return WithChaosOption(opener, path, flags, mode, file);
   }
   return file;
 }
 
 // Lo mismo que hace el menú al elegir "Continuar": empezar y cerrarse.
-void Play(void* menu, chaos_session::Mode mode) {
-  log::Info("[Menú] El jugador eligió: {}", chaos_session::ModeName(mode));
-  chaos_session::Request(mode);
+void PlayChaosSquad(void* menu) {
+  log::Info("[Menú] El jugador eligió jugar Pelotón Caos");
+  chaos_session::Request();
   g_originalProcessCommand(menu, kStartCampaign, nullptr, 0);
   const Value self = Value::FromText(game::scaleform::ScreenName(menu));
   g_originalProcessCommand(menu, kClose, &self, 1);
 }
 
 void ProcessCommandDetour(void* menu, uint32_t command, const Value* args, uint32_t count) {
-  for (const ModeOption& entry : kModeOptions) {
-    if (command == CommandHash(entry.option.command)) {
-      Play(menu, entry.mode);
-      return;
-    }
+  if (command == kPlayChaos) {
+    PlayChaosSquad(menu);
+    return;
   }
   if (command == kStartCampaign || command == kLoadSave) {
     chaos_session::CancelRequest();  // Eligió la campaña.

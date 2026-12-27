@@ -2,7 +2,7 @@
 
 Mod para intentar devolver el multijugador (Chaos Squad) a Sunset Overdrive en Steam PC.
 
-**Versión 0.52.0: multijugador LAN funcionando entre dos PCs, y Chaos Squad jugable en una PC** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
+**Versión 0.53.0: multijugador LAN funcionando entre dos PCs, y Chaos Squad jugable en una PC** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
 (`SunsetOnline.log`), el mod puede usar las funciones de LAN del juego según `lan_role` en el
 `.ini`. En `commandline.txt` hacen falta `-lan` y `-cryptography none` en **todas** las PCs
 (el cifrado de fábrica usaba una clave del servicio en línea, que ya no existe):
@@ -55,9 +55,9 @@ En las dos PCs, en tu copia de pruebas:
 El juego decide el "tipo de partida" en `ModeLobby_StartGame` (0 = campaña, 1 = Chaos Squad).
 En PC esa función sigue sabiendo arrancar Chaos Squad, pero nadie la llama con un 1: el menú y
 las cabinas que lo hacían en Xbox se quitaron. Con `chaos_squad=1` en `SunsetOnline.ini`, el mod
-agrega al menú principal (`title_menu.cpp`) **Jugar Pelotón Caos**, **Mundo abierto** (la ciudad sin
-misiones de Chaos Squad) y **Defensa Nocturna** (`round_mode.cpp`). "Continuar" sigue siendo la
-campaña. Jugando solo, morir ya no hace fracasar la misión (`solo_rules.cpp`). Las opciones cargan tu partida más reciente, así que hace falta tener una guardada.
+agrega al menú principal (`title_menu.cpp`) **Jugar Pelotón Caos**; "Continuar" sigue siendo la campaña. La defensa nocturna
+llega sola al final de cada ronda. La 0.52 tenía dos opciones más (mundo abierto y defensa
+nocturna), pero escondían "Salir" y se quitaron en la 0.53. Jugando solo, morir ya no hace fracasar la misión (`solo_rules.cpp`). La opción carga tu partida más reciente, así que hace falta tener una guardada.
 
 Estado: se juegan misiones, sale la puntuación y la votación de la siguiente (probado con una sola
 PC en la 0.47). El menú y los perfiles de la 0.51 faltan por probar en el juego, y la

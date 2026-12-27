@@ -24,17 +24,12 @@ struct Replacement {
   std::string_view key;
   const char* spanish;
   const char* english;  // Para cualquier otro idioma.
-  bool onlyWhilePlaying = true;
 };
 constexpr std::array kReplacements{
-    // Textos nuestros, del menú principal.
-    Replacement{kOpenWorldKey, "MUNDO ABIERTO", "OPEN WORLD", false},
-    Replacement{kNightDefenseKey, "DEFENSA NOCTURNA", "NIGHT DEFENSE", false},
-    // Textos del juego que cambian durante una partida de Chaos Squad.
-    Replacement{"TITLE_EXIT_TO_MAIN_MENU", "SALIR DE LA PARTIDA", "LEAVE MATCH"},
-    Replacement{"ALERT_EXIT_TO_MAIN_MENU_TITLE", "SALIR DE LA PARTIDA", "LEAVE MATCH"},
-    Replacement{"ALERT_EXIT_TO_MAIN_MENU_DESCRIPTION", "¿Quieres terminar esta partida y volver al menú principal?",
-                "End this match and return to the main menu?"},
+    Replacement{"TITLE_EXIT_TO_MAIN_MENU", "SALIR DE PELOTÓN CAOS", "LEAVE CHAOS SQUAD"},
+    Replacement{"ALERT_EXIT_TO_MAIN_MENU_TITLE", "SALIR DE PELOTÓN CAOS", "LEAVE CHAOS SQUAD"},
+    Replacement{"ALERT_EXIT_TO_MAIN_MENU_DESCRIPTION", "¿Quieres terminar esta partida de Pelotón Caos y volver al menú principal?",
+                "End this Chaos Squad match and return to the main menu?"},
 };
 // Con este texto del juego sabemos si está en español.
 constexpr const char* kLanguageProbeKey = "TITLE_EXIT_TO_MAIN_MENU";
@@ -50,9 +45,9 @@ bool GameIsInSpanish(void* table) {
 }
 
 const char* LocalizeDetour(void* table, const char* key) {
-  if (key) {
+  if (key && chaos_session::Active()) {
     for (const Replacement& replacement : kReplacements) {
-      if (replacement.key == key && (!replacement.onlyWhilePlaying || chaos_session::Active())) {
+      if (replacement.key == key) {
         return GameIsInSpanish(table) ? replacement.spanish : replacement.english;
       }
     }

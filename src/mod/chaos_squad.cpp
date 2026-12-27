@@ -8,12 +8,10 @@
 #include "mod/mission_world.hpp"
 #include "mod/player_guard.hpp"
 #include "mod/player_identity.hpp"
-#include "mod/round_mode.hpp"
 #include "mod/solo_rules.hpp"
 #include "mod/title_menu.hpp"
 
 #include <array>
-#include <optional>
 #include <string>
 #include <cstdint>
 
@@ -232,21 +230,17 @@ void EnsureActiveArea() {
   log::Info("[Chaos] La partida ya existía sin zonas; le puse {} (ahora tiene {})", count, CountActiveAreas());
 }
 
-// El modo que eligió el jugador en el menú, o nada si quiere la campaña. Si no
-// pudimos poner las opciones en el menú, siempre Chaos Squad (si está activado).
-std::optional<chaos_session::Mode> WantedMode() {
-  const auto requested = chaos_session::TakeRequest();
-  if (!chaos_session::Enabled()) {
-    return std::nullopt;
-  }
-  return requested || title_menu::Ready() ? requested : chaos_session::Mode::ChaosSquad;
+// ¿Esta partida debe ser de Chaos Squad? Sí, si el jugador lo eligió en el menú.
+// Si no pudimos poner la opción en el menú, como antes: siempre que esté activado.
+bool WantsChaosSquad() {
+  const bool requested = chaos_session::TakeRequest();
+  return chaos_session::Enabled() && (requested || !title_menu::Ready());
 }
 
 // El juego llama aquí (en su propio hilo) cuando va a empezar una partida.
 void StartGameDetour(void* lobby, int gameType, bool showPrompt) {
   log::Info("[Chaos] El juego va a empezar una partida de tipo {} ({})", gameType, GameTypeName(gameType));
-  std::optional<chaos_session::Mode> mode = WantedMode();
-  if (gameType == kGameTypeCampaign && mode) {
+  if (gameType == kGameTypeCampaign && WantsChaosSquad()) {
     void* worldList = reinterpret_cast<void*>(g_exeBase + kWorldListRva);
     void* world = GameFunction<GetWorldFn>(kGetWorldRva)(worldList, 0, kGameTypeChaosSquad);
     if (world) {
@@ -256,14 +250,11 @@ void StartGameDetour(void* lobby, int gameType, bool showPrompt) {
       SelectArea();
     } else {
       log::Warn("[Chaos] El juego no tiene ningún mundo de Chaos Squad cargado; sigo con la campaña");
-      mode.reset();
     }
   }
   const bool isChaos = gameType == kGameTypeChaosSquad;
-  if (isChaos) {
-    chaos_session::SetActive(mode.value_or(chaos_session::Mode::ChaosSquad));
-  } else {
-    chaos_session::SetActive(std::nullopt);
+  chaos_session::SetActive(isChaos);
+  if (!isChaos) {
     ClearSelectedArea();
   }
   g_originalStartGame(lobby, gameType, showPrompt);
@@ -496,10 +487,8 @@ void RiotUpdateDetour(void* manager, float dt) {
   if (state != kRiotStateChooseArea) {
     g_preparedFor = nullptr;  // Al volver al paso 2 habrá que preparar otra ronda.
   } else if (g_preparedFor != manager) {
-    if (!round_mode::TakeOver(manager)) {
-      g_preparedFor = manager;
-      PrepareRound(manager);
-    }
+    g_preparedFor = manager;
+    PrepareRound(manager);
   }
   if (state != 0) {
     g_startPointSetFor = nullptr;
@@ -570,7 +559,6 @@ ChaosSquad::ChaosSquad(const memory::Module& exe, bool enabled, int areaIndex) :
   player_guard::Init(exe.base);
   campaign_guard::Init(exe.base);
   title_menu::Init(exe.base);
-  round_mode::Init(exe.base);
   solo_rules::Init(exe.base);
   menu_texts::Init(exe.base);
   player_identity::Init(exe.base);
@@ -579,7 +567,6 @@ ChaosSquad::ChaosSquad(const memory::Module& exe, bool enabled, int areaIndex) :
 
 void ChaosSquad::Tick() {
   title_menu::Tick();
-  round_mode::Tick();
   solo_rules::Tick();
   menu_texts::Tick();
   player_identity::Tick();
