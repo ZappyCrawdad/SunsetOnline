@@ -44,11 +44,26 @@ constexpr std::array<uint8_t, 15> kChooseSpawnExpected{
     0x4C, 0x89, 0x4C, 0x24, 0x20,  // mov [rsp+0x20], r9
     0x48, 0x89, 0x4C, 0x24, 0x08,  // mov [rsp+0x08], rcx
 };
-// La misma decisión sin mirar a los compañeros (la usa la de arriba al final).
-constexpr uintptr_t kChooseSpawnAloneRva = 0x561500;
-// Si no es 0, este punto de control manda sobre el de la partida.
-constexpr uintptr_t kCheckpointOverrideRva = 0x3AF72D0;
-constexpr uintptr_t kClearActorHandleRva = 0x1254230;  // Deja un "actor" vacío.
+// El punto de control donde empieza la partida vive en dos sitios: el mundo
+// (de ahí salen la aparición y qué parte de la ciudad se carga primero) y la
+// partida en red (a donde nos devuelve el juego si nos caemos o nos mueve).
+constexpr size_t kWorldStartPointOffset = 0x18350;
+constexpr size_t kNetGameCheckpointOffset = 0x4D8;
+constexpr uintptr_t kSetNetCheckpointRva = 0x12A48A0;  // (netGame, punto); solo el anfitrión.
+constexpr uintptr_t kGetWorldStateRva = 0x125EB90;     // El mundo actual.
+// La tabla de puntos de control del mundo y cómo buscar uno por su número.
+constexpr size_t kWorldCheckpointTableOffset = 0x17400;
+constexpr uintptr_t kFindCheckpointRva = 0x287440;
+// HeroStateCheckpointWarp::Begin(estado, datos): el juego teletransporta a un
+// jugador al punto de control datos+0x28.
+constexpr uintptr_t kCheckpointWarpRva = 0x384770;
+constexpr std::array<uint8_t, 20> kCheckpointWarpExpected{
+    0x48, 0x89, 0x5C, 0x24, 0x08,  // mov [rsp+0x08], rbx
+    0x48, 0x89, 0x6C, 0x24, 0x10,  // mov [rsp+0x10], rbp
+    0x48, 0x89, 0x74, 0x24, 0x18,  // mov [rsp+0x18], rsi
+    0x48, 0x89, 0x7C, 0x24, 0x20,  // mov [rsp+0x20], rdi
+};
+constexpr size_t kWarpTargetOffset = 0x28;
 // Después de este paso ya terminó la primera misión de la ronda.
 constexpr int kRiotStateFirstMission = 9;
 constexpr size_t kRiotStateOffset = 0x88;
@@ -116,7 +131,10 @@ using RiotUpdateFn = void (*)(void* manager, float dt);
 // Matriz 4x4 del juego: los números 12, 13 y 14 son la posición x, y, z.
 using Matrix = std::array<float, 16>;
 using ChooseSpawnFn = void* (*)(void* manager, uint64_t* actor, Matrix* where, uint64_t savedActor, void* player);
-using ClearActorHandleFn = void (*)(uint64_t* actor);
+using GetWorldStateFn = void* (*)();
+using SetNetCheckpointFn = bool (*)(void* netGame, uint32_t checkpoint);
+using FindCheckpointFn = const float* (*)(void* table, uint32_t checkpoint);
+using CheckpointWarpFn = void* (*)(void* state, void* data, void* unused1, void* unused2);
 using BoolMethodFn = bool (*)(void* self);
 using BoolFn = bool (*)();
 using MissionStatusFn = int (*)(void* missionManager, const char* script);
@@ -128,6 +146,8 @@ using HashStringFn = uint32_t (*)(const char* text, uint32_t seed);
 uintptr_t g_exeBase = 0;
 RiotUpdateFn g_originalRiotUpdate = nullptr;
 ChooseSpawnFn g_originalChooseSpawn = nullptr;
+CheckpointWarpFn g_originalCheckpointWarp = nullptr;
+void* g_startPointSetFor = nullptr;  // Director al que ya le pusimos el punto de inicio.
 bool g_enabled = false;
 int g_areaIndex = 0;
 void* g_preparedFor = nullptr;  // Director al que ya preparamos la ronda (en este paso 2).
@@ -224,7 +244,9 @@ struct RiotSnapshot {
   uint32_t currentMission = 0;  // Misión en curso (hash).
   uint32_t nextMission = 0;    // Siguiente misión (hash).
   uint32_t missionsLeft = 0;
-  uint32_t spawnTarget = 0;
+  uint32_t spawnTarget = 0;    // Punto de inicio de la misión.
+  uint32_t worldStart = 0;     // Punto de inicio del mundo.
+  uint32_t netCheckpoint = 0;  // Punto de control de la partida.
   bool operator==(const RiotSnapshot&) const = default;
 };
 RiotSnapshot g_lastRiot;
@@ -242,6 +264,12 @@ RiotSnapshot TakeSnapshot(void* manager) {
   now.nextMission = Field<uint32_t>(manager, kRiotNextMissionOffset);
   now.missionsLeft = Field<uint32_t>(manager, kRiotMissionsLeftOffset);
   now.spawnTarget = Field<uint32_t>(manager, kRiotSpawnTargetOffset);
+  if (void* world = GameFunction<GetWorldStateFn>(kGetWorldStateRva)()) {
+    now.worldStart = Field<uint32_t>(world, kWorldStartPointOffset);
+  }
+  if (void* netGame = GameFunction<GetNetGameFn>(kGetNetGameRva)()) {
+    now.netCheckpoint = Field<uint32_t>(netGame, kNetGameCheckpointOffset);
+  }
   return now;
 }
 
@@ -394,6 +422,18 @@ void LogMission(void* manager, const char* label, uint32_t hash) {
             ReadName(Field<const char*>(mission, kMissionNameOffset)), ReadName(script), status);
 }
 
+// Hace que toda la partida empiece en ese punto: la zona que se carga, dónde
+// aparecemos y a dónde nos devuelve el juego. El director lo intenta él solo,
+// pero lo hace antes de que el mundo esté cargado y el juego lo ignora.
+void SetStartPoint(uint32_t checkpoint) {
+  if (void* world = GameFunction<GetWorldStateFn>(kGetWorldStateRva)()) {
+    Field<uint32_t>(world, kWorldStartPointOffset) = checkpoint;
+  }
+  if (void* netGame = GameFunction<GetNetGameFn>(kGetNetGameRva)()) {
+    GameFunction<SetNetCheckpointFn>(kSetNetCheckpointRva)(netGame, checkpoint);
+  }
+}
+
 // Observa al director y, al entrar en el paso 2, le prepara la ronda.
 void RiotUpdateDetour(void* manager, float dt) {
   const int state = Field<int8_t>(manager, kRiotStateOffset);
@@ -403,13 +443,23 @@ void RiotUpdateDetour(void* manager, float dt) {
     g_preparedFor = manager;
     PrepareRound(manager);
   }
+  if (state != 0) {
+    g_startPointSetFor = nullptr;
+  } else if (g_enabled && g_startPointSetFor != manager) {
+    // Paso 0: el mundo se está cargando. Es el momento de decir dónde empezamos.
+    if (const uint32_t target = Field<uint32_t>(manager, kRiotSpawnTargetOffset)) {
+      g_startPointSetFor = manager;
+      SetStartPoint(target);
+      log::Info("[Chaos] La partida empezará en el punto de la misión (0x{:X})", target);
+    }
+  }
   g_originalRiotUpdate(manager, dt);
   const RiotSnapshot now = TakeSnapshot(manager);
   if (!(now == g_lastRiot)) {
     log::Info("[Chaos] Director 0x{:X}: estado {} -> {} | autoridad = {} | listo = {} | zonas activas = {} "
-              "| zona = 0x{:X} | faltan {} misiones | punto = 0x{:X}",
+              "| zona = 0x{:X} | faltan {} misiones | punto = 0x{:X} | inicio del mundo = 0x{:X} | punto de la partida = 0x{:X}",
               reinterpret_cast<uintptr_t>(manager), g_lastRiot.state, now.state, now.authority, now.ready,
-              now.activeAreas, now.area, now.missionsLeft, now.spawnTarget);
+              now.activeAreas, now.area, now.missionsLeft, now.spawnTarget, now.worldStart, now.netCheckpoint);
     if (now.currentMission != g_lastRiot.currentMission) {
       LogMission(manager, "Misión en curso", now.currentMission);
     }
@@ -420,29 +470,34 @@ void RiotUpdateDetour(void* manager, float dt) {
   }
 }
 
-// Al empezar la ronda, el juego nos ponía en el último punto guardado de la
-// campaña, fuera del muro de la zona. Le pedimos que decida otra vez, sin ese
-// punto guardado y con el punto de inicio de la misión.
+// El juego decide dónde aparece un jugador. Durante la primera misión nos
+// aseguramos de que use su punto de inicio y apuntamos lo que eligió.
 void* ChooseSpawnDetour(void* manager, uint64_t* actor, Matrix* where, uint64_t savedActor, void* player) {
-  void* result = g_originalChooseSpawn(manager, actor, where, savedActor, player);
   const uint32_t target = Field<uint32_t>(manager, kRiotSpawnTargetOffset);
   const int state = Field<int8_t>(manager, kRiotStateOffset);
-  auto& checkpointOverride = *reinterpret_cast<uint32_t*>(g_exeBase + kCheckpointOverrideRva);
-  log::Info("[Chaos] Aparición: el juego eligió ({:.1f}, {:.1f}, {:.1f}) | punto guardado = 0x{:X} | punto de la misión = 0x{:X} "
-            "| otro punto = 0x{:X} | estado {}",
-            (*where)[12], (*where)[13], (*where)[14], savedActor, target, checkpointOverride, state);
-  if (!g_enabled || target == 0 || state > kRiotStateFirstMission) {
-    return result;
+  if (g_enabled && target != 0 && state <= kRiotStateFirstMission) {
+    SetStartPoint(target);
   }
-  uint64_t noActor = 0;
-  GameFunction<ClearActorHandleFn>(kClearActorHandleRva)(&noActor);
-  const uint32_t previous = checkpointOverride;
-  checkpointOverride = target;
-  result = GameFunction<ChooseSpawnFn>(kChooseSpawnAloneRva)(manager, actor, where, noActor, player);
-  checkpointOverride = previous;
-  log::Info("[Chaos] Aparición corregida al inicio de la misión: ({:.1f}, {:.1f}, {:.1f})", (*where)[12], (*where)[13],
-            (*where)[14]);
+  void* result = g_originalChooseSpawn(manager, actor, where, savedActor, player);
+  log::Info("[Chaos] Aparición en ({:.1f}, {:.1f}, {:.1f}) | punto guardado = 0x{:X} | punto de la misión = 0x{:X} | estado {}",
+            (*where)[12], (*where)[13], (*where)[14], savedActor, target, state);
   return result;
+}
+
+// Apunta cada vez que el juego teletransporta a un jugador a un punto de control.
+void* CheckpointWarpDetour(void* state, void* data, void* unused1, void* unused2) {
+  const uint32_t checkpoint = Field<uint32_t>(data, kWarpTargetOffset);
+  void* world = GameFunction<GetWorldStateFn>(kGetWorldStateRva)();
+  const float* position =
+      world ? GameFunction<FindCheckpointFn>(kFindCheckpointRva)(static_cast<uint8_t*>(world) + kWorldCheckpointTableOffset, checkpoint)
+            : nullptr;
+  if (position) {
+    log::Info("[Chaos] El juego teletransporta a un jugador al punto 0x{:X} ({:.1f}, {:.1f}, {:.1f})", checkpoint, position[0],
+              position[1], position[2]);
+  } else {
+    log::Info("[Chaos] El juego teletransporta a un jugador al punto 0x{:X} (no está en la tabla)", checkpoint);
+  }
+  return g_originalCheckpointWarp(state, data, unused1, unused2);
 }
 
 template <size_t N>
@@ -490,6 +545,11 @@ void ChaosSquad::Tick() {
     spawnHooked_ = InstallHook("elegir aparición", exe_.base + kChooseSpawnRva, kChooseSpawnExpected,
                                reinterpret_cast<const void*>(&ChooseSpawnDetour),
                                reinterpret_cast<void**>(&g_originalChooseSpawn));
+  }
+  if (!warpHooked_) {
+    warpHooked_ = InstallHook("teletransporte", exe_.base + kCheckpointWarpRva, kCheckpointWarpExpected,
+                              reinterpret_cast<const void*>(&CheckpointWarpDetour),
+                              reinterpret_cast<void**>(&g_originalCheckpointWarp));
   }
 }
 
