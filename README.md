@@ -2,7 +2,7 @@
 
 Mod para intentar devolver el multijugador (Chaos Squad) a Sunset Overdrive en Steam PC.
 
-**Versión 0.60.0: multijugador LAN funcionando entre dos PCs, y Chaos Squad jugable en una PC** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
+**Versión 0.61.0: multijugador LAN funcionando entre dos PCs, y Chaos Squad jugable en una PC** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
 (`SunsetOnline.log`), el mod puede usar las funciones de LAN del juego según `lan_role` en el
 `.ini`. En `commandline.txt` hacen falta `-lan` y `-cryptography none` en **todas** las PCs
 (el cifrado de fábrica usaba una clave del servicio en línea, que ya no existe):
@@ -57,7 +57,7 @@ En las dos PCs, en tu copia de pruebas:
 
 1. La PC que hospeda usa `lan_role=2`; las que se unen, `lan_role=5`.
 2. El anfitrión abre el juego: al hospedar se crea una sala de Steam solo para amigos.
-3. Invita con **Ctrl + F10** (abre "Invitar amigos" de Steam) o desde la lista de amigos (Shift + Tab).
+3. Invita con **Ctrl + F10** (abre "Invitar amigos" de Steam) o en la lista de amigos de Steam (Shift + Tab): clic derecho en el amigo y "Invitar a jugar".
 4. El invitado acepta la invitación, entra a su partida con "Continuar" y se une solo, unos segundos después.
 
 Cómo funciona (`steam_lobby.cpp` y `steam_tunnel.cpp`): el juego solo sabe jugar en red local. El mod le da

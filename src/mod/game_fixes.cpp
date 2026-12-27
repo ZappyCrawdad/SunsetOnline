@@ -278,6 +278,34 @@ std::vector<uint8_t> BuildUiForwardFix(uintptr_t address) {
   return InstallCave(address, kUiForwardExpected.size(), cave);
 }
 
+// 10) Al crear el control de animaciones de un personaje, el juego lee su
+// modelo. Si no hay modelo usa el nombre "AnimControllerComponent:no_model",
+// pero si el modelo existe y todavía no terminó de cargar (+0x80 nulo) se
+// cerraba (Sunset.exe+0x1806841). Pasa en el invitado al cambiar de zona por
+// Steam, porque los datos llegan un poco más tarde. Arreglo: tratarlo como
+// "sin modelo" (+0x180684D). Ese nombre solo sirve para identificar el control.
+constexpr uint32_t kAnimModelRva = 0x180683A;
+constexpr uint32_t kAnimModelResumeRva = 0x1806848;
+constexpr uint32_t kAnimModelNoModelRva = 0x180684D;
+constexpr std::array<uint8_t, 14> kAnimModelExpected{
+    0x48, 0x8B, 0x80, 0x80, 0x00, 0x00, 0x00,  // mov rax, [rax+0x80]
+    0x4C, 0x8B, 0x48, 0x08,                    // mov r9, [rax+8]
+    0x8B, 0x50, 0x04,                          // mov edx, [rax+4]
+};
+
+std::vector<uint8_t> BuildAnimModelFix(uintptr_t address) {
+  const uintptr_t base = address - kAnimModelRva;
+  std::vector<uint8_t> cave{0x48, 0x8B, 0x80, 0x80, 0x00, 0x00, 0x00,  // mov rax, [rax+0x80]
+                            0x48, 0x85, 0xC0,                          // test rax, rax
+                            0x74, 0x15,                                // jz +21 (al "sin modelo" de abajo)
+                            0x4C, 0x8B, 0x48, 0x08,                    // mov r9, [rax+8]
+                            0x8B, 0x50, 0x04};                         // mov edx, [rax+4]
+  AppendAbsoluteJump(cave, base + kAnimModelResumeRva);
+  cave.insert(cave.end(), {0x31, 0xD2});  // xor edx, edx
+  AppendAbsoluteJump(cave, base + kAnimModelNoModelRva);
+  return InstallCave(address, kAnimModelExpected.size(), cave);
+}
+
 const std::array kFixes{
     Fix{"enviar solo los trozos de misión que caben en el mensaje (+0x124CB4B)", kChunkIndexRva,
         kChunkIndexExpected, &BuildChunkIndexFix},
@@ -297,6 +325,8 @@ const std::array kFixes{
         &BuildUiEventSourceFix},
     Fix{"no reenviar eventos del menú a un objeto que no existe (+0x1E8FDB7)", kUiForwardRva, kUiForwardExpected,
         &BuildUiForwardFix},
+    Fix{"no cerrar si el modelo de un personaje aún no cargó (+0x1806841)", kAnimModelRva, kAnimModelExpected,
+        &BuildAnimModelFix},
 };
 
 constexpr int kCryptoCheckTicks = 20;  // Unos 10 s.

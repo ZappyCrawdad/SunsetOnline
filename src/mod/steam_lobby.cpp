@@ -86,6 +86,9 @@ void Leave(const char* why) {
     log::Info("[Steam] Salgo de la sala de Steam ({})", why);
     api::LeaveLobby(g_lobby);
   }
+  if (g_hosts) {
+    api::SetJoinText("");
+  }
   g_lobby = 0;
   g_sharedIp.clear();
   g_knownMembers.clear();
@@ -126,6 +129,7 @@ void FinishCall() {
   }
   g_lobby = result.lobby;
   api::SetLobbyData(g_lobby, "juego", "SunsetOnline");
+  api::SetJoinText(std::format("+connect_lobby {}", g_lobby));
   log::Info("[Steam] Sala de Steam creada. Invita a tus amigos con Ctrl + F10 o desde Steam (Shift + Tab)");
 }
 

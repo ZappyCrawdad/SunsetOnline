@@ -7,6 +7,7 @@
 
 #include <atomic>
 #include <cwchar>
+#include <string>
 
 namespace so::steam::api {
 namespace {
@@ -21,6 +22,8 @@ constexpr int kSendUnreliable = 0;
 constexpr int kSendReliable = 2;
 constexpr int kGameLobbyJoinRequestedId = 333;
 constexpr int kP2PSessionRequestId = 1202;
+constexpr int kRichPresenceJoinRequestedId = 337;  // Invitación de la lista de amigos.
+constexpr size_t kConnectTextSize = 256;
 
 // Las funciones que usamos, con sus datos tal como los pide la DLL.
 struct Flat {
@@ -41,6 +44,7 @@ struct Flat {
 
   void (*inviteDialog)(void*, uint64_t);
   const char* (*friendName)(void*, uint64_t);
+  bool (*setRichPresence)(void*, const char*, const char*);
 
   bool (*callCompleted)(void*, uint64_t, bool*);
   bool (*callResult)(void*, uint64_t, void*, int, int, bool*);
@@ -89,6 +93,20 @@ void HandleJoinRequest(const void* data) {
   }
 }
 
+// GameRichPresenceJoinRequested_t: amigo (8 bytes) y el texto de conexión.
+void HandlePresenceJoin(const void* data) {
+  const char* text = static_cast<const char*>(data) + sizeof(uint64_t);
+  std::wstring wide;
+  for (size_t i = 0; i < kConnectTextSize && text[i] != 0; ++i) {
+    wide.push_back(static_cast<wchar_t>(static_cast<unsigned char>(text[i])));
+  }
+  log::Info("[Steam] Aceptaste una invitación de la lista de amigos");
+  const auto lobby = LobbyFromText(wide.c_str());
+  if (const JoinRequestFn fn = g_onJoinRequest.load(); fn && lobby) {
+    fn(*lobby);
+  }
+}
+
 void HandleSessionRequest(const void* data) {
   const uint64_t user = *static_cast<const uint64_t*>(data);  // P2PSessionRequest_t: quién.
   if (const SessionRequestFn fn = g_onSessionRequest.load()) {
@@ -98,6 +116,7 @@ void HandleSessionRequest(const void* data) {
 
 Callback g_joinCallback{g_callbackFunctions, 0, 0, &HandleJoinRequest, 16};
 Callback g_sessionCallback{g_callbackFunctions, 0, 0, &HandleSessionRequest, 8};
+Callback g_presenceCallback{g_callbackFunctions, 0, 0, &HandlePresenceJoin, static_cast<int32_t>(8 + kConnectTextSize)};
 
 template <class Fn>
 bool Load(HMODULE dll, const char* name, Fn& out) {
@@ -125,6 +144,7 @@ bool LoadAll(HMODULE dll) {
   ok &= Load(dll, "SteamAPI_ISteamMatchmaking_GetLobbyOwner", g_flat.lobbyOwner);
   ok &= Load(dll, "SteamAPI_ISteamFriends_ActivateGameOverlayInviteDialog", g_flat.inviteDialog);
   ok &= Load(dll, "SteamAPI_ISteamFriends_GetFriendPersonaName", g_flat.friendName);
+  ok &= Load(dll, "SteamAPI_ISteamFriends_SetRichPresence", g_flat.setRichPresence);
   ok &= Load(dll, "SteamAPI_ISteamUtils_IsAPICallCompleted", g_flat.callCompleted);
   ok &= Load(dll, "SteamAPI_ISteamUtils_GetAPICallResult", g_flat.callResult);
   ok &= Load(dll, "SteamAPI_ISteamNetworking_SendP2PPacket", g_flat.send);
@@ -161,6 +181,7 @@ bool Init() {
   }
   g_flat.registerCallback(&g_joinCallback, kGameLobbyJoinRequestedId);
   g_flat.registerCallback(&g_sessionCallback, kP2PSessionRequestId);
+  g_flat.registerCallback(&g_presenceCallback, kRichPresenceJoinRequestedId);
   g_ready = true;
   log::Info("[Steam] Salas e invitaciones de Steam listas");
   return true;
@@ -207,11 +228,14 @@ std::string FriendName(uint64_t user) {
   return name ? name : "";
 }
 
+void SetJoinText(const std::string& text) { g_flat.setRichPresence(g_friends, "connect", text.empty() ? nullptr : text.c_str()); }
+
 void OnJoinRequest(JoinRequestFn fn) { g_onJoinRequest = fn; }
 void OnSessionRequest(SessionRequestFn fn) { g_onSessionRequest = fn; }
 
-std::optional<uint64_t> LobbyFromCommandLine() {
-  const wchar_t* line = GetCommandLineW();
+std::optional<uint64_t> LobbyFromCommandLine() { return LobbyFromText(GetCommandLineW()); }
+
+std::optional<uint64_t> LobbyFromText(const wchar_t* line) {
   const wchar_t* found = line ? std::wcsstr(line, L"+connect_lobby") : nullptr;
   if (!found) {
     return std::nullopt;

@@ -53,6 +53,9 @@ uint64_t LobbyOwner(uint64_t lobby);
 // --- Amigos ---------------------------------------------------------------------
 void OpenInviteDialog(uint64_t lobby);  // La ventana "Invitar a amigos" de la capa de Steam.
 std::string FriendName(uint64_t user);
+// "Invitar a jugar" y "Unirse a la partida" de la lista de amigos de Steam usan
+// este texto: lo que un amigo recibe para entrar a la sala. Vacío = nadie puede.
+void SetJoinText(const std::string& text);
 
 // Avisos de Steam. Se llaman desde el hilo del juego (cuando él atiende a Steam).
 using JoinRequestFn = void (*)(uint64_t lobby);     // Aceptaste una invitación o "Unirse a la partida".
@@ -63,6 +66,9 @@ void OnSessionRequest(SessionRequestFn fn);
 // Si Steam abrió el juego desde una invitación, la sala viene en la línea de
 // comandos ("+connect_lobby <número>").
 std::optional<uint64_t> LobbyFromCommandLine();
+
+// Saca el número de sala de un texto como "+connect_lobby 1234".
+std::optional<uint64_t> LobbyFromText(const wchar_t* text);
 
 // --- Mensajes directos entre jugadores (pasan por los servidores de Steam si hace falta)
 bool Send(uint64_t to, const void* data, uint32_t size, bool reliable, int channel);
