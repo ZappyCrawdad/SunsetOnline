@@ -2,7 +2,7 @@
 
 Mod para intentar devolver el multijugador (Chaos Squad) a Sunset Overdrive en Steam PC.
 
-**Versión 0.50.0: multijugador LAN funcionando entre dos PCs, y Chaos Squad jugable en una PC** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
+**Versión 0.51.0: multijugador LAN funcionando entre dos PCs, y Chaos Squad jugable en una PC** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
 (`SunsetOnline.log`), el mod puede usar las funciones de LAN del juego según `lan_role` en el
 `.ini`. En `commandline.txt` hacen falta `-lan` y `-cryptography none` en **todas** las PCs
 (el cifrado de fábrica usaba una clave del servicio en línea, que ya no existe):
@@ -59,7 +59,7 @@ agrega **Jugar Pelotón Caos** al menú principal (`title_menu.cpp`). "Continuar
 campaña. La opción carga tu partida más reciente, así que hace falta tener una guardada.
 
 Estado: se juegan misiones, sale la puntuación y la votación de la siguiente (probado con una sola
-PC en la 0.47). El menú y los perfiles de la 0.50 faltan por probar en el juego, y la
+PC en la 0.47). El menú y los perfiles de la 0.51 faltan por probar en el juego, y la
 ronda completa falta probarla entre dos PCs.
 
 **Salir de Chaos Squad:** menú de pausa, Opciones, última opción (**Salir de Pelotón Caos**). Es la

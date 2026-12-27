@@ -62,7 +62,11 @@ static_assert(sizeof(Value) == 0x30);
 // Pantalla::ProcessCommand(pantalla, comando, valores, cuántos).
 using ProcessCommandFn = void (*)(void* screen, uint32_t command, const Value* args, uint32_t count);
 
-// Dentro de cada pantalla, su nombre (char[60]).
-constexpr size_t kScreenNameOffset = 0x38;
+// El nombre con el que el juego busca una pantalla (por ejemplo, para cerrarla).
+inline const char* ScreenName(void* screen) {
+  constexpr size_t kGetNameSlot = 1;
+  auto** functions = *static_cast<void***>(screen);
+  return reinterpret_cast<const char* (*)(void*)>(functions[kGetNameSlot])(screen);
+}
 
 }  // namespace so::game::scaleform

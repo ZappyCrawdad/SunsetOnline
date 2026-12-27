@@ -160,7 +160,7 @@ void PlayChaos(void* menu) {
   log::Info("[Menú] El jugador eligió jugar Chaos Squad");
   chaos_session::Request();
   g_originalProcessCommand(menu, kStartCampaign, nullptr, 0);
-  const Value self = Value::FromText(static_cast<const char*>(menu) + game::scaleform::kScreenNameOffset);
+  const Value self = Value::FromText(game::scaleform::ScreenName(menu));
   g_originalProcessCommand(menu, kClose, &self, 1);
 }
 
