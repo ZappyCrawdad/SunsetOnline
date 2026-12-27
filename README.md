@@ -2,7 +2,7 @@
 
 Mod para intentar devolver el multijugador (Chaos Squad) a Sunset Overdrive en Steam PC.
 
-**Versión 0.39.0: multijugador LAN funcionando entre dos PCs, y primer intento de Chaos Squad** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
+**Versión 0.40.0: multijugador LAN funcionando entre dos PCs, y primer intento de Chaos Squad** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
 (`SunsetOnline.log`), el mod puede usar las funciones de LAN del juego según `lan_role` en el
 `.ini`. En `commandline.txt` hacen falta `-lan` y `-cryptography none` en **todas** las PCs
 (el cifrado de fábrica usaba una clave del servicio en línea, que ya no existe):
@@ -58,9 +58,9 @@ las cabinas que lo hacían en Xbox se quitaron. Con `chaos_squad=1` en `SunsetOn
 en quien hospeda), el mod cambia ese 0 por un 1, siempre que el juego tenga un mundo de
 Chaos Squad. Si no lo tiene, sigue con la campaña y lo apunta en el log (`[Chaos]`).
 
-Estado (0.39): el modo arranca (se ve la tabla de puntuación de Chaos Squad en la pausa, que se
+Estado (0.40): el modo arranca (se ve la tabla de puntuación de Chaos Squad en la pausa, que se
 cierra con B del control), pero todavía no empieza ninguna misión. El mod apunta en el log el
-estado del "director" de Chaos Squad (`GameManagerRiotSquad`, byte +0x88) para saber dónde espera. Se quedaba en el paso 2, esperando una "zona" que en Xbox elegía la cabina; la 0.37 elige la zona `chaos_area` (0 = la primera). Sin misión elegida el director saltaba directo a la defensa nocturna; en realidad el director busca una misión de tipo "primera" (kFirst) y la zona no tiene ninguna disponible; la 0.39 convierte en memoria una misión normal (kMiddle) en primera, rotando en cada ronda.
+estado del "director" de Chaos Squad (`GameManagerRiotSquad`, byte +0x88) para saber dónde espera. Se quedaba en el paso 2, esperando una "zona" que en Xbox elegía la cabina; la 0.37 elige la zona `chaos_area` (0 = la primera). Sin misión elegida el director saltaba directo a la defensa nocturna; en realidad el director busca una misión de tipo "primera" (kFirst) y la zona no tiene ninguna disponible; la 0.39 convierte en memoria una misión normal (kMiddle) en primera, rotando en cada ronda. Con eso arranca la misión, pero el director se queda en el paso 3 (llevar al equipo a la zona) y un muro invisible impide llegar; la 0.40 apunta en el log los datos de ese paso.
 
 ## Instalar (en tu copia de pruebas, nunca en la de Steam)
 

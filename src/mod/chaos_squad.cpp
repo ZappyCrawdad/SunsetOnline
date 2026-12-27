@@ -61,6 +61,8 @@ constexpr uint32_t kMissionTypeMiddle = 1;
 // HashString(texto, semilla): el mismo hash que usa el juego para comparar nombres.
 constexpr uintptr_t kHashStringRva = 0x1E42290;
 constexpr uint32_t kHashSeed = 0xEDB88320;
+// Objeto global del estado del mundo (lo usa el paso 3 del director).
+constexpr uintptr_t kGetWorldStateRva = 0x125EB90;
 // La actualización solo avanza si estas dos comprobaciones dan "sí".
 constexpr size_t kIsAuthorityVtableSlot = 0x30 / 8;  // manager->vtable[6]()
 constexpr uintptr_t kRiotReadyRva = 0x55DC40;        // RiotSquad_IsReady()
@@ -75,6 +77,7 @@ using GetGameTypeFn = int (*)();
 using RiotUpdateFn = void (*)(void* manager, float dt);
 using BoolMethodFn = bool (*)(void* self);
 using BoolFn = bool (*)();
+using GetWorldStateFn = void* (*)();
 using HashStringFn = uint32_t (*)(const char* text, uint32_t seed);
 
 uintptr_t g_exeBase = 0;
@@ -119,12 +122,21 @@ void StartGameDetour(void* lobby, int gameType, bool showPrompt) {
   log::Info("[Chaos] Tipo de partida tras empezar: {}", GameFunction<GetGameTypeFn>(kGetGameTypeRva)());
 }
 
+template <class T>
+T& Field(void* object, size_t offset) {
+  return *reinterpret_cast<T*>(static_cast<uint8_t*>(object) + offset);
+}
+
 // Lo que vimos en la última vuelta, para escribir en el log solo los cambios.
 struct RiotSnapshot {
   void* manager = nullptr;
   int state = -1;
   bool authority = false;
   bool ready = false;
+  uint32_t spawnTarget = 0;    // manager+0xA8: punto al que llevar al equipo (0 = ninguno)
+  uint8_t teleportDone = 0;    // manager+0xAD: 1 = ya copió la posición de ese punto
+  uint32_t worldBusyA = 0;     // mundo+0x18090 y mundo+0x182B8: el paso 3 espera a que
+  uint32_t worldBusyB = 0;     // los dos sean 0 (¿cargando / pantalla en negro?)
   bool operator==(const RiotSnapshot&) const = default;
 };
 RiotSnapshot g_lastRiot;
@@ -136,12 +148,13 @@ RiotSnapshot TakeSnapshot(void* manager) {
   auto** vtable = *reinterpret_cast<void***>(manager);
   now.authority = reinterpret_cast<BoolMethodFn>(vtable[kIsAuthorityVtableSlot])(manager);
   now.ready = GameFunction<BoolFn>(kRiotReadyRva)();
+  now.spawnTarget = Field<uint32_t>(manager, 0xA8);
+  now.teleportDone = Field<uint8_t>(manager, 0xAD);
+  if (void* world = GameFunction<GetWorldStateFn>(kGetWorldStateRva)()) {
+    now.worldBusyA = Field<uint32_t>(world, 0x18090);
+    now.worldBusyB = Field<uint32_t>(world, 0x182B8);
+  }
   return now;
-}
-
-template <class T>
-T& Field(void* object, size_t offset) {
-  return *reinterpret_cast<T*>(static_cast<uint8_t*>(object) + offset);
 }
 
 // Lee un nombre del juego (char*) sin arriesgarnos a leer memoria inválida.
@@ -269,8 +282,10 @@ void RiotUpdateDetour(void* manager, float dt) {
   g_originalRiotUpdate(manager, dt);
   const RiotSnapshot now = TakeSnapshot(manager);
   if (!(now == g_lastRiot)) {
-    log::Info("[Chaos] Director 0x{:X}: estado {} -> {} | autoridad = {} | listo = {}",
-              reinterpret_cast<uintptr_t>(manager), g_lastRiot.state, now.state, now.authority, now.ready);
+    log::Info("[Chaos] Director 0x{:X}: estado {} -> {} | autoridad = {} | listo = {} | punto = 0x{:X} "
+              "| posición copiada = {} | mundo ocupado = {}/{}",
+              reinterpret_cast<uintptr_t>(manager), g_lastRiot.state, now.state, now.authority, now.ready,
+              now.spawnTarget, now.teleportDone, now.worldBusyA, now.worldBusyB);
     g_lastRiot = now;
   }
 }
