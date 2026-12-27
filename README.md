@@ -2,7 +2,7 @@
 
 Mod para intentar devolver el multijugador (Chaos Squad) a Sunset Overdrive en Steam PC.
 
-**Versión 0.34.0: multijugador LAN funcionando entre dos PCs** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
+**Versión 0.35.0: multijugador LAN funcionando entre dos PCs, y primer intento de Chaos Squad** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
 (`SunsetOnline.log`), el mod puede usar las funciones de LAN del juego según `lan_role` en el
 `.ini`. En `commandline.txt` hacen falta `-lan` y `-cryptography none` en **todas** las PCs
 (el cifrado de fábrica usaba una clave del servicio en línea, que ya no existe):
@@ -49,6 +49,14 @@ En las dos PCs, en tu copia de pruebas:
    (se une solo) o `lan_role=5` (se une cuando pulsa Ctrl + F9). Puede haber varios invitados.
 4. Abre primero el anfitrión y entra a la partida. Después abre el invitado: entrará solo al
    mundo, volverá un momento al menú y se unirá a la partida del anfitrión.
+
+## Chaos Squad (experimental, 0.35)
+
+El juego decide el "tipo de partida" en `ModeLobby_StartGame` (0 = campaña, 1 = Chaos Squad).
+En PC esa función sigue sabiendo arrancar Chaos Squad, pero nadie la llama con un 1: el menú y
+las cabinas que lo hacían en Xbox se quitaron. Con `chaos_squad=1` en `SunsetOnline.ini` (solo
+en quien hospeda), el mod cambia ese 0 por un 1, siempre que el juego tenga un mundo de
+Chaos Squad. Si no lo tiene, sigue con la campaña y lo apunta en el log (`[Chaos]`).
 
 ## Instalar (en tu copia de pruebas, nunca en la de Steam)
 

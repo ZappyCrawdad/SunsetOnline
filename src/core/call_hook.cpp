@@ -4,6 +4,9 @@
 
 #include <array>
 #include <cstring>
+#include <vector>
+
+#include "core/byte_patch.hpp"
 
 namespace so::hook {
 namespace {
@@ -93,6 +96,52 @@ CallHookResult RedirectCall(uintptr_t callSite, uintptr_t expectedTarget, const 
   InterlockedExchange(reinterpret_cast<volatile LONG*>(field), newDistance);
   VirtualProtect(reinterpret_cast<void*>(field), sizeof(LONG), old, &old);
   FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(callSite), kCallSize);
+  return CallHookResult::Installed;
+}
+
+CallHookResult HookFunction(uintptr_t function, std::span<const uint8_t> expected, const void* replacement,
+                            void** original) {
+  constexpr size_t kJumpSize = 5;  // jmp rel32
+  if (expected.size() < kJumpSize || !original) {
+    return CallHookResult::Failed;
+  }
+  if (!BytesMatch(function, expected)) {
+    return CallHookResult::NotReady;
+  }
+
+  // Trampolín: lo que había al principio de la función y un salto absoluto
+  // (jmp [rip+0] + dirección de 8 bytes) a la instrucción siguiente.
+  std::vector<uint8_t> trampoline(expected.begin(), expected.end());
+  const uint8_t jump[] = {0xFF, 0x25, 0x00, 0x00, 0x00, 0x00};
+  trampoline.insert(trampoline.end(), std::begin(jump), std::end(jump));
+  const uintptr_t resume = function + expected.size();
+  for (size_t i = 0; i < sizeof(resume); ++i) {
+    trampoline.push_back(static_cast<uint8_t>(resume >> (8 * i)));
+  }
+  void* trampolinePage = AllocateCodeNear(function, trampoline.data(), trampoline.size());
+  void* bridge = trampolinePage ? CreateBridge(function, replacement) : nullptr;
+  if (!bridge) {
+    if (trampolinePage) {
+      VirtualFree(trampolinePage, 0, MEM_RELEASE);
+    }
+    return CallHookResult::Failed;
+  }
+
+  // Al principio de la función: "jmp puente" y nops hasta completar.
+  std::vector<uint8_t> patch(expected.size(), 0x90);
+  const auto distance =
+      static_cast<int32_t>(reinterpret_cast<intptr_t>(bridge) - static_cast<intptr_t>(function + kJumpSize));
+  patch[0] = 0xE9;
+  std::memcpy(patch.data() + 1, &distance, sizeof(distance));
+  // `original` se rellena ANTES de activar el desvío: el juego podría
+  // llamar a la función justo después del parche.
+  *original = trampolinePage;
+  if (PatchBytes(function, expected, patch) != PatchResult::Applied) {
+    *original = nullptr;
+    VirtualFree(bridge, 0, MEM_RELEASE);
+    VirtualFree(trampolinePage, 0, MEM_RELEASE);
+    return CallHookResult::Failed;
+  }
   return CallHookResult::Installed;
 }
 

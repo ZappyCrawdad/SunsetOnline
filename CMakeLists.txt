@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(SunsetOnline VERSION 0.34.0 LANGUAGES CXX)
+project(SunsetOnline VERSION 0.35.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -32,6 +32,7 @@ add_library(SunsetOnline SHARED
   src/mod/net_watcher.cpp
   src/mod/lan_experiment.cpp
   src/mod/lan_host.cpp
+  src/mod/chaos_squad.cpp
   src/mod/room_finder.cpp
 )
 target_include_directories(SunsetOnline PRIVATE src)

@@ -24,6 +24,9 @@ Config Config::Load(const std::filesystem::path& iniFile, int instance) {
   const int baseRole = GetPrivateProfileIntW(L"experimental", L"lan_role", cfg.lanRole, path);
   const std::wstring instanceKey = L"lan_role_" + std::to_wstring(instance);
   cfg.lanRole = std::clamp(static_cast<int>(GetPrivateProfileIntW(L"experimental", instanceKey.c_str(), baseRole, path)), 0, 5);
+  const int baseChaos = GetPrivateProfileIntW(L"experimental", L"chaos_squad", cfg.chaosSquad ? 1 : 0, path);
+  const std::wstring chaosKey = L"chaos_squad_" + std::to_wstring(instance);
+  cfg.chaosSquad = GetPrivateProfileIntW(L"experimental", chaosKey.c_str(), baseChaos, path) != 0;
   return cfg;
 }
 

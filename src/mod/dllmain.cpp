@@ -9,6 +9,7 @@
 #include "core/winsock_spy.hpp"
 #include "game/game_info.hpp"
 #include "core/instance.hpp"
+#include "mod/chaos_squad.hpp"
 #include "mod/game_fixes.hpp"
 #include "mod/hang_watcher.hpp"
 #include "mod/lan_experiment.hpp"
@@ -214,6 +215,10 @@ DWORD WINAPI ModMain(LPVOID self) {
   // Arreglos de errores del juego en red: siempre activos, solo tocan código conocido.
   so::GameFixes fixes(*exe);
 
+  // Siempre lo instalamos: con chaos_squad = 0 solo apunta qué tipo de
+  // partida empieza el juego.
+  so::ChaosSquad chaos(*exe, cfg.chaosSquad);
+
   std::optional<so::LanExperiment> lan;
   std::optional<so::LanHost> lanHost;
   if (cfg.lanRole != 0) {
@@ -249,6 +254,7 @@ DWORD WINAPI ModMain(LPVOID self) {
       }
     }
     fixes.Tick();
+    chaos.Tick();
     if (globals) {
       globals->Tick();
       modes->Tick();

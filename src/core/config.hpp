@@ -25,6 +25,10 @@ struct Config {
   // buscarse, 3 = buscar y unirse. Ver mod/lan_experiment.hpp.
   int lanRole = 0;
 
+  // Experimental: al empezar partida, arrancar Chaos Squad en vez de la
+  // campaña (ver mod/chaos_squad.hpp). La copia N usa chaos_squad_N si existe.
+  bool chaosSquad = false;
+
   // `instance` es el número de esta copia del juego (1, 2...). La copia N
   // usa la clave lan_role_N si existe; si no, lan_role.
   static Config Load(const std::filesystem::path& iniFile, int instance);

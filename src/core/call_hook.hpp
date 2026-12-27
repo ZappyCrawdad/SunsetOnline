@@ -9,6 +9,7 @@
 #include "core/memory.hpp"
 
 #include <cstdint>
+#include <span>
 
 namespace so::hook {
 
@@ -21,6 +22,17 @@ enum class CallHookResult {
 // callSite: dirección de la instrucción E8. expectedTarget: a dónde debe
 // apuntar ahora; si no coincide, no se modifica nada.
 CallHookResult RedirectCall(uintptr_t callSite, uintptr_t expectedTarget, const void* replacement);
+
+// Desvía una FUNCIÓN entera del juego hacia `replacement`.
+//
+// `expected` son los primeros bytes de la función (al menos 5). Deben ser
+// instrucciones completas que no dependan de su posición (sin saltos ni
+// direcciones relativas), porque las copiamos tal cual a un "trampolín":
+//   [bytes originales] + jmp a (función + expected.size())
+// Llamar al trampolín equivale a llamar a la función original. Lo devolvemos
+// en `original`. Si los bytes no coinciden, no se toca nada (NotReady).
+CallHookResult HookFunction(uintptr_t function, std::span<const uint8_t> expected, const void* replacement,
+                            void** original);
 
 // Copia `code` a una página ejecutable nueva a menos de 2 GB de `origin`
 // (para poder llegar a ella con un salto "jmp rel32"). nullptr si no se pudo.
