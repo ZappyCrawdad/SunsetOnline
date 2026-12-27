@@ -59,8 +59,8 @@ constexpr size_t kMissionBlockedOffset = 0x148;
 constexpr uint32_t kMissionTypeFirst = 0;
 constexpr uint32_t kMissionTypeMiddle = 1;
 constexpr size_t kMissionScriptOffset = 0xF8;     // RiotSquadMissionDef+0xF8: nombre del guion de la misión (char*)
-// manager+0x100: hash de la misión en curso. Al terminar una misión, el
-// director solo avanza si el aviso trae este mismo hash.
+// manager+0x100: hash de la misión en curso. Solo lo LEEMOS: el juego lo cambia
+// él mismo al empezar una misión.
 constexpr size_t kRiotMissionHashOffset = 0x100;
 // Gestor de misiones del juego (puntero global) y su consulta de estado.
 constexpr uintptr_t kMissionManagerPtrRva = 0x41FB948;
@@ -68,8 +68,23 @@ constexpr uintptr_t kMissionStatusRva = 0x1241170;
 // HashString(texto, semilla): el mismo hash que usa el juego para comparar nombres.
 constexpr uintptr_t kHashStringRva = 0x1E42290;
 constexpr uint32_t kHashSeed = 0xEDB88320;
-// Objeto global del estado del mundo (lo usa el paso 3 del director).
-constexpr uintptr_t kGetWorldStateRva = 0x125EB90;
+// La opción "-area NOMBRE" de la línea de comandos: el juego guarda aquí los
+// nombres (char*[16]) y cuántos hay. Al crear la partida los copia a la lista
+// de zonas activas, y de esa lista el director saca zona, misión y punto de
+// aparición. En Xbox la llenaba el emparejamiento; en PC se queda vacía.
+constexpr uintptr_t kAreaOptionNamesRva = 0x41EB200;
+constexpr uintptr_t kAreaOptionCountRva = 0x41EB17C;
+constexpr std::array<const char*, 6> kAreaNames{"Area1", "Area2", "Area3", "Area4", "Area5", "Area6"};
+// La lista de zonas activas de la partida: GetNetGame() y GetActiveAreas(netGame, &cuántas).
+constexpr uintptr_t kGetNetGameRva = 0x12A3230;
+constexpr uintptr_t kGetActiveAreasRva = 0x12A3240;
+// Las dos llamadas con las que la campaña fija esa lista: (netGame, nombres, cuántos).
+constexpr uintptr_t kSetInitialAreasRva = 0x12A49D0;  // La copia inicial.
+constexpr uintptr_t kSetActiveAreasRva = 0x12A4EA0;   // La que se comparte por red (solo el anfitrión).
+// Lo que el director prepara él solo cuando sí hay una zona activa.
+constexpr size_t kRiotSpawnTargetOffset = 0xA8;      // Punto de aparición del equipo (0 = ninguno).
+constexpr size_t kRiotMissionsLeftOffset = 0xF8;     // Misiones que faltan para la defensa nocturna.
+constexpr size_t kRiotNextMissionOffset = 0x128;     // Hash de la siguiente misión (0 = ninguna).
 // La actualización solo avanza si estas dos comprobaciones dan "sí".
 constexpr size_t kIsAuthorityVtableSlot = 0x30 / 8;  // manager->vtable[6]()
 constexpr uintptr_t kRiotReadyRva = 0x55DC40;        // RiotSquad_IsReady()
@@ -85,7 +100,9 @@ using RiotUpdateFn = void (*)(void* manager, float dt);
 using BoolMethodFn = bool (*)(void* self);
 using BoolFn = bool (*)();
 using MissionStatusFn = int (*)(void* missionManager, const char* script);
-using GetWorldStateFn = void* (*)();
+using GetNetGameFn = void* (*)();
+using SetAreasFn = void (*)(void* netGame, const char* const* names, int count);
+using GetActiveAreasFn = const uint32_t* (*)(void* netGame, int* count);
 using HashStringFn = uint32_t (*)(const char* text, uint32_t seed);
 
 uintptr_t g_exeBase = 0;
@@ -93,8 +110,7 @@ RiotUpdateFn g_originalRiotUpdate = nullptr;
 bool g_enabled = false;
 int g_areaIndex = 0;
 void* g_preparedFor = nullptr;  // Director al que ya preparamos la ronda (en este paso 2).
-uint32_t g_nextMission = 0;
-uint8_t* g_currentMission = nullptr;  // RiotSquadMissionDef que elegimos en esta ronda.      // Siguiente misión a elegir (vamos en orden).
+uint32_t g_nextMission = 0;     // Siguiente misión a elegir (vamos en orden).
 StartGameFn g_originalStartGame = nullptr;
 
 template <class Fn>
@@ -113,6 +129,42 @@ const char* GameTypeName(int type) {
   }
 }
 
+// Hace lo mismo que arrancar el juego con "-area NOMBRE". Si la línea de
+// comandos ya trae esa opción, la respetamos.
+void SelectArea() {
+  auto& count = *reinterpret_cast<int*>(g_exeBase + kAreaOptionCountRva);
+  auto* names = reinterpret_cast<const char**>(g_exeBase + kAreaOptionNamesRva);
+  if (count != 0) {
+    return;
+  }
+  const size_t index = static_cast<size_t>(g_areaIndex) < kAreaNames.size() ? static_cast<size_t>(g_areaIndex) : 0;
+  names[0] = kAreaNames[index];
+  count = 1;
+  log::Info("[Chaos] Zona pedida al juego: {} (como la opción -area)", kAreaNames[index]);
+}
+
+int CountActiveAreas() {
+  int count = 0;
+  if (void* netGame = GameFunction<GetNetGameFn>(kGetNetGameRva)()) {
+    GameFunction<GetActiveAreasFn>(kGetActiveAreasRva)(netGame, &count);
+  }
+  return count;
+}
+
+// Si la partida se creó antes de que pidiéramos la zona, su lista sigue vacía:
+// la llenamos igual que lo hace el juego en la campaña.
+void EnsureActiveArea() {
+  void* netGame = GameFunction<GetNetGameFn>(kGetNetGameRva)();
+  if (!netGame || CountActiveAreas() > 0) {
+    return;
+  }
+  const auto* names = reinterpret_cast<const char* const*>(g_exeBase + kAreaOptionNamesRva);
+  const int count = *reinterpret_cast<const int*>(g_exeBase + kAreaOptionCountRva);
+  GameFunction<SetAreasFn>(kSetInitialAreasRva)(netGame, names, count);
+  GameFunction<SetAreasFn>(kSetActiveAreasRva)(netGame, names, count);
+  log::Info("[Chaos] La partida ya existía sin zonas; le puse {} (ahora tiene {})", count, CountActiveAreas());
+}
+
 // El juego llama aquí (en su propio hilo) cuando va a empezar una partida.
 void StartGameDetour(void* lobby, int gameType, bool showPrompt) {
   log::Info("[Chaos] El juego va a empezar una partida de tipo {} ({})", gameType, GameTypeName(gameType));
@@ -123,11 +175,15 @@ void StartGameDetour(void* lobby, int gameType, bool showPrompt) {
       log::Info("[Chaos] Hay mundo de Chaos Squad (0x{:X}); cambio la partida a Chaos Squad",
                 reinterpret_cast<uintptr_t>(world));
       gameType = kGameTypeChaosSquad;
+      SelectArea();
     } else {
       log::Warn("[Chaos] El juego no tiene ningún mundo de Chaos Squad cargado; sigo con la campaña");
     }
   }
   g_originalStartGame(lobby, gameType, showPrompt);
+  if (g_enabled && gameType == kGameTypeChaosSquad) {
+    EnsureActiveArea();
+  }
   log::Info("[Chaos] Tipo de partida tras empezar: {}", GameFunction<GetGameTypeFn>(kGetGameTypeRva)());
 }
 
@@ -142,10 +198,12 @@ struct RiotSnapshot {
   int state = -1;
   bool authority = false;
   bool ready = false;
-  uint32_t spawnTarget = 0;    // manager+0xA8: punto al que llevar al equipo (0 = ninguno)
-  uint8_t teleportDone = 0;    // manager+0xAD: 1 = ya copió la posición de ese punto
-  uint32_t worldBusyA = 0;     // mundo+0x18090 y mundo+0x182B8: el paso 3 espera a que
-  uint32_t worldBusyB = 0;     // los dos sean 0 (¿cargando / pantalla en negro?)
+  int activeAreas = 0;         // Zonas activas de la partida (0 = nadie eligió ninguna).
+  uint32_t area = 0;           // Zona del director (hash).
+  uint32_t currentMission = 0;  // Misión en curso (hash).
+  uint32_t nextMission = 0;    // Siguiente misión (hash).
+  uint32_t missionsLeft = 0;
+  uint32_t spawnTarget = 0;
   bool operator==(const RiotSnapshot&) const = default;
 };
 RiotSnapshot g_lastRiot;
@@ -153,16 +211,16 @@ RiotSnapshot g_lastRiot;
 RiotSnapshot TakeSnapshot(void* manager) {
   RiotSnapshot now;
   now.manager = manager;
-  now.state = *reinterpret_cast<int8_t*>(static_cast<uint8_t*>(manager) + kRiotStateOffset);
+  now.state = Field<int8_t>(manager, kRiotStateOffset);
   auto** vtable = *reinterpret_cast<void***>(manager);
   now.authority = reinterpret_cast<BoolMethodFn>(vtable[kIsAuthorityVtableSlot])(manager);
   now.ready = GameFunction<BoolFn>(kRiotReadyRva)();
-  now.spawnTarget = Field<uint32_t>(manager, 0xA8);
-  now.teleportDone = Field<uint8_t>(manager, 0xAD);
-  if (void* world = GameFunction<GetWorldStateFn>(kGetWorldStateRva)()) {
-    now.worldBusyA = Field<uint32_t>(world, 0x18090);
-    now.worldBusyB = Field<uint32_t>(world, 0x182B8);
-  }
+  now.activeAreas = CountActiveAreas();
+  now.area = Field<uint32_t>(manager, kRiotAreaHashOffset);
+  now.currentMission = Field<uint32_t>(manager, kRiotMissionHashOffset);
+  now.nextMission = Field<uint32_t>(manager, kRiotNextMissionOffset);
+  now.missionsLeft = Field<uint32_t>(manager, kRiotMissionsLeftOffset);
+  now.spawnTarget = Field<uint32_t>(manager, kRiotSpawnTargetOffset);
   return now;
 }
 
@@ -204,9 +262,25 @@ uint8_t* FindArea(void* config, uint32_t hash) {
   return nullptr;
 }
 
-// Cada vez que el director entra en el paso 2 ("preparar ronda") necesita una
-// zona y una misión. En Xbox las elegían la cabina y la votación; en PC nadie
-// lo hace. Si falta la zona, elegimos la del .ini; si la zona no tiene
+// Busca en todas las zonas la misión con ese hash.
+uint8_t* FindMission(void* config, uint32_t hash) {
+  for (uint32_t a = 0; a < Field<uint32_t>(config, kConfigAreaCountOffset); ++a) {
+    uint8_t* area = AreaAt(config, a);
+    auto* missions = area ? Field<uint8_t*>(area, kAreaMissionsOffset) : nullptr;
+    const uint32_t count = missions ? Field<uint32_t>(area, kAreaMissionCountOffset) : 0;
+    for (uint32_t i = 0; i < count; ++i) {
+      uint8_t* mission = missions + i * kMissionDefSize;
+      if (Field<uint32_t>(mission, kMissionHashOffset) == hash) {
+        return mission;
+      }
+    }
+  }
+  return nullptr;
+}
+
+// Plan B para el paso 2 ("preparar ronda"). Lo normal es que el juego ya haya
+// elegido zona y misión gracias a SelectArea(); entonces no tocamos nada.
+// Si no lo hizo: si falta la zona, elegimos la del .ini; si la zona no tiene
 // "primera misión" disponible, convertimos una de sus misiones en primera.
 void PrepareRound(void* manager) {
   if (!g_enabled) {
@@ -219,6 +293,11 @@ void PrepareRound(void* manager) {
   }
 
   auto& areaHash = Field<uint32_t>(manager, kRiotAreaHashOffset);
+  if (areaHash != 0 && Field<uint32_t>(manager, kRiotNextMissionOffset) != 0) {
+    log::Info("[Chaos] El juego ya preparó la ronda él solo; no cambio nada");
+    return;
+  }
+  log::Warn("[Chaos] El juego no preparó la ronda; uso el plan B");
   uint8_t* area = areaHash != 0 ? FindArea(config, areaHash) : nullptr;
   if (!area) {
     const uint32_t count = Field<uint32_t>(config, kConfigAreaCountOffset);
@@ -255,12 +334,6 @@ void PrepareRound(void* manager) {
     log::Info("[Chaos] La zona ya tiene una primera misión disponible; no cambio nada");
     return;
   }
-  auto rememberMission = [&](uint32_t i) {
-    uint8_t* mission = missions + i * kMissionDefSize;
-    g_currentMission = mission;
-    Field<uint32_t>(manager, kRiotMissionHashOffset) = *reinterpret_cast<uint32_t*>(mission + kMissionHashOffset);
-  };
-
   // Ninguna sirve como "primera": convertimos una misión normal (kMiddle) en
   // primera, solo en memoria y solo durante esta partida. Vamos rotando para
   // que cada ronda sea otra. Preferimos las que no están bloqueadas.
@@ -277,7 +350,6 @@ void PrepareRound(void* manager) {
         log::Error("[Chaos] No pude modificar la misión {} ({})", i, nameOf(i));
         return;
       }
-      rememberMission(i);
       log::Info("[Chaos] No había primera misión: uso la {} ({}) como primera; guion = {}", i, nameOf(i),
                 ReadName(*reinterpret_cast<const char**>(missions + i * kMissionDefSize + kMissionScriptOffset)));
       return;
@@ -286,16 +358,19 @@ void PrepareRound(void* manager) {
   log::Warn("[Chaos] No encontré ninguna misión normal en la zona; el juego irá a la defensa nocturna");
 }
 
-// Pregunta al gestor de misiones cómo va la misión que elegimos.
-void LogMissionStatus() {
-  void* missionManager = *reinterpret_cast<void**>(g_exeBase + kMissionManagerPtrRva);
-  const char* script = *reinterpret_cast<const char**>(g_currentMission + kMissionScriptOffset);
-  if (!missionManager || !script) {
-    log::Warn("[Chaos] No hay gestor de misiones o la misión no tiene guion");
+// Apunta en el log una misión: su nombre, su guion y cómo va según el gestor de misiones.
+void LogMission(void* manager, const char* label, uint32_t hash) {
+  void* config = Field<void*>(manager, kRiotConfigOffset);
+  uint8_t* mission = (config && hash != 0) ? FindMission(config, hash) : nullptr;
+  if (!mission) {
+    log::Info("[Chaos] {}: ninguna (0x{:X})", label, hash);
     return;
   }
-  log::Info("[Chaos] Estado de la misión {} en el gestor: {}", ReadName(script),
-            GameFunction<MissionStatusFn>(kMissionStatusRva)(missionManager, script));
+  const char* script = Field<const char*>(mission, kMissionScriptOffset);
+  void* missionManager = *reinterpret_cast<void**>(g_exeBase + kMissionManagerPtrRva);
+  const int status = (missionManager && script) ? GameFunction<MissionStatusFn>(kMissionStatusRva)(missionManager, script) : -1;
+  log::Info("[Chaos] {}: {} | guion {} | estado en el gestor {}", label,
+            ReadName(Field<const char*>(mission, kMissionNameOffset)), ReadName(script), status);
 }
 
 // Observa al director y, al entrar en el paso 2, le prepara la ronda.
@@ -310,12 +385,15 @@ void RiotUpdateDetour(void* manager, float dt) {
   g_originalRiotUpdate(manager, dt);
   const RiotSnapshot now = TakeSnapshot(manager);
   if (!(now == g_lastRiot)) {
-    log::Info("[Chaos] Director 0x{:X}: estado {} -> {} | autoridad = {} | listo = {} | punto = 0x{:X} "
-              "| posición copiada = {} | mundo ocupado = {}/{}",
+    log::Info("[Chaos] Director 0x{:X}: estado {} -> {} | autoridad = {} | listo = {} | zonas activas = {} "
+              "| zona = 0x{:X} | faltan {} misiones | punto = 0x{:X}",
               reinterpret_cast<uintptr_t>(manager), g_lastRiot.state, now.state, now.authority, now.ready,
-              now.spawnTarget, now.teleportDone, now.worldBusyA, now.worldBusyB);
-    if (now.state == 3 && g_lastRiot.state != 3 && g_currentMission) {
-      LogMissionStatus();
+              now.activeAreas, now.area, now.missionsLeft, now.spawnTarget);
+    if (now.currentMission != g_lastRiot.currentMission) {
+      LogMission(manager, "Misión en curso", now.currentMission);
+    }
+    if (now.nextMission != g_lastRiot.nextMission) {
+      LogMission(manager, "Siguiente misión", now.nextMission);
     }
     g_lastRiot = now;
   }
@@ -351,6 +429,11 @@ void ChaosSquad::Tick() {
     startHooked_ = InstallHook("empezar partida", exe_.base + kStartGameRva, kStartGameExpected,
                                reinterpret_cast<const void*>(&StartGameDetour),
                                reinterpret_cast<void**>(&g_originalStartGame));
+    // No sabemos si el juego crea la partida antes o después de "empezar
+    // partida", así que pedimos la zona ya mismo.
+    if (startHooked_ && g_enabled) {
+      SelectArea();
+    }
   }
   if (!updateHooked_) {
     updateHooked_ = InstallHook("director de Chaos Squad", exe_.base + kRiotUpdateRva, kRiotUpdateExpected,
