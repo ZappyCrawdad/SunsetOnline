@@ -2,8 +2,8 @@
 
 #include "core/hook_installer.hpp"
 #include "core/log.hpp"
-#include "core/memory.hpp"
 #include "game/scaleform.hpp"
+#include "game/ui_file.hpp"
 #include "mod/chaos_session.hpp"
 
 #include <algorithm>
@@ -12,6 +12,7 @@
 #include <cctype>
 #include <span>
 #include <string>
+#include <vector>
 
 namespace so::title_menu {
 namespace {
@@ -25,15 +26,6 @@ constexpr uintptr_t kOpenFileRva = 0x194BA50;
 constexpr std::array<uint8_t, 9> kOpenFileExpected{
     0x40, 0x53,                                // push rbx
     0x48, 0x81, 0xEC, 0x50, 0x02, 0x00, 0x00,  // sub rsp, 0x250
-};
-// Los archivos que ya están en memoria (ScaleformMemoryFile).
-constexpr uintptr_t kMemoryFileVtableRva = 0x28FBA78;
-struct MemoryFile {
-  uintptr_t vtable;
-  uint64_t references;
-  void* resource;
-  uint8_t* data;
-  uint64_t size;
 };
 
 // --- Comandos del menú principal ---------------------------------------------
@@ -97,14 +89,18 @@ using OpenFileFn = void* (*)(void* opener, const char* path, int flags, int mode
 OpenFileFn g_originalOpenFile = nullptr;
 game::scaleform::ProcessCommandFn g_originalProcessCommand = nullptr;
 
-// Busca `original` en el archivo y lo cambia por `replacement` (mismo tamaño).
-// También es un éxito si ya estaba cambiado de una vez anterior.
-bool ReplaceInFile(std::span<uint8_t> file, std::span<const uint8_t> original, std::span<const uint8_t> replacement) {
-  const auto found = std::ranges::search(file, original);
+// El menú ya modificado. Se prepara una vez y no se vuelve a tocar, porque el
+// juego puede seguir leyéndolo.
+std::vector<uint8_t> g_menu;
+
+// Busca `original` y lo cambia por `replacement` (mismo tamaño).
+bool Replace(std::span<uint8_t> bytes, std::span<const uint8_t> original, std::span<const uint8_t> replacement) {
+  const auto found = std::ranges::search(bytes, original);
   if (found.empty()) {
-    return !std::ranges::search(file, replacement).empty();
+    return false;
   }
-  return memory::SafeWrite(reinterpret_cast<uintptr_t>(&*found.begin()), replacement.data(), replacement.size());
+  std::ranges::copy(replacement, found.begin());
+  return true;
 }
 
 bool IsTitleMenu(const char* path) {
@@ -114,28 +110,47 @@ bool IsTitleMenu(const char* path) {
   return name.ends_with("\\title.gfx") || name.ends_with("\\title.swf");
 }
 
-void PatchTitleMenu(void* opened) {
-  auto* file = static_cast<MemoryFile*>(opened);
-  if (file->vtable != g_exeBase + kMemoryFileVtableRva || !file->data || file->size == 0) {
-    log::Warn("[Menú] El menú principal no se abrió desde la memoria; no puedo agregar la opción");
-    return;
+// Prepara g_menu a partir del archivo que abrió el juego.
+bool PrepareMenu(void* file) {
+  auto bytes = game::ui_file::ReadAll(file);
+  if (!bytes) {
+    log::Warn("[Menú] No pude leer el menú principal; no agrego la opción");
+    return false;
   }
-  const std::span<uint8_t> bytes(file->data, static_cast<size_t>(file->size));
-  if (!ReplaceInFile(bytes, kListOriginal, kListWithChaos)) {
-    log::Warn("[Menú] El menú principal no es el que esperaba ({} bytes); no agrego la opción", file->size);
-    return;
+  if (!Replace(*bytes, kListOriginal, kListWithChaos)) {
+    log::Warn("[Menú] El menú principal no es el que esperaba ({} bytes); no agrego la opción", bytes->size());
+    return false;
   }
-  if (!ReplaceInFile(bytes, kVisibleOriginal, kVisibleSix)) {
+  if (!Replace(*bytes, kVisibleOriginal, kVisibleSix)) {
     log::Warn("[Menú] No pude ampliar la lista a 6 opciones; quizá haya que bajar para ver la última");
   }
+  g_menu = std::move(*bytes);
+  return true;
+}
+
+// Devuelve el archivo que debe usar el juego: el nuestro, o el suyo si algo falla.
+void* WithChaosOption(void* opener, const char* path, int flags, int mode, void* file) {
+  if (g_menu.empty() && !PrepareMenu(file)) {
+    // Quizá leímos una parte: el juego necesita el archivo desde el principio.
+    game::ui_file::Release(g_exeBase, file);
+    return g_originalOpenFile(opener, path, flags, mode);
+  }
+  void* ours = game::ui_file::CreateFromMemory(g_exeBase, g_menu);
+  if (!ours) {
+    log::Warn("[Menú] Sin memoria para el menú modificado; no agrego la opción");
+    game::ui_file::Release(g_exeBase, file);
+    return g_originalOpenFile(opener, path, flags, mode);
+  }
+  game::ui_file::Release(g_exeBase, file);
   g_patched = true;
-  log::Info("[Menú] Opción de Chaos Squad agregada al menú principal");
+  log::Info("[Menú] Opción de Chaos Squad agregada al menú principal ({} bytes)", g_menu.size());
+  return ours;
 }
 
 void* OpenFileDetour(void* opener, const char* path, int flags, int mode) {
   void* file = g_originalOpenFile(opener, path, flags, mode);
   if (file && path && chaos_session::Enabled() && IsTitleMenu(path)) {
-    PatchTitleMenu(file);
+    return WithChaosOption(opener, path, flags, mode, file);
   }
   return file;
 }

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(SunsetOnline VERSION 0.49.0 LANGUAGES CXX)
+project(SunsetOnline VERSION 0.50.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -41,6 +41,7 @@ add_library(SunsetOnline SHARED
   src/mod/menu_texts.cpp
   src/mod/player_identity.cpp
   src/game/steam.cpp
+  src/game/ui_file.cpp
   src/mod/room_finder.cpp
 )
 target_include_directories(SunsetOnline PRIVATE src)

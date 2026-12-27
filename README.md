@@ -2,7 +2,7 @@
 
 Mod para intentar devolver el multijugador (Chaos Squad) a Sunset Overdrive en Steam PC.
 
-**Versión 0.49.0: multijugador LAN funcionando entre dos PCs, y Chaos Squad jugable en una PC** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
+**Versión 0.50.0: multijugador LAN funcionando entre dos PCs, y Chaos Squad jugable en una PC** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
 (`SunsetOnline.log`), el mod puede usar las funciones de LAN del juego según `lan_role` en el
 `.ini`. En `commandline.txt` hacen falta `-lan` y `-cryptography none` en **todas** las PCs
 (el cifrado de fábrica usaba una clave del servicio en línea, que ya no existe):
@@ -59,7 +59,7 @@ agrega **Jugar Pelotón Caos** al menú principal (`title_menu.cpp`). "Continuar
 campaña. La opción carga tu partida más reciente, así que hace falta tener una guardada.
 
 Estado: se juegan misiones, sale la puntuación y la votación de la siguiente (probado con una sola
-PC en la 0.47). El menú, los nombres y los perfiles de la 0.49 faltan por probar en el juego, y la
+PC en la 0.47). El menú y los perfiles de la 0.50 faltan por probar en el juego, y la
 ronda completa falta probarla entre dos PCs.
 
 **Salir de Chaos Squad:** menú de pausa, Opciones, última opción (**Salir de Pelotón Caos**). Es la
@@ -69,8 +69,8 @@ opción del juego para volver al menú principal; solo cambiamos su texto (`menu
 SteamID. Los ven los demás jugadores de la partida. "Ver gamertag" en la puntuación abre ese perfil
 en la capa de Steam (shift + tab).
 
-El menú principal es un archivo de Flash (`title.gfx`). El cambio se hace en memoria cuando el juego
-lo abre: los archivos del juego no se tocan. Si no es el archivo esperado, no se cambia nada y
+El menú principal es un archivo de Flash (`title.gfx`). Cuando el juego lo abre, le damos una
+copia en memoria con la opción (`ui_file.cpp`): los archivos del juego no se tocan. Si no es el archivo esperado, no se cambia nada y
 "Continuar" entra a Chaos Squad, como en la 0.48.
 
 Cómo funciona: el "director" (`GameManagerRiotSquad`, paso actual en el byte +0x88) lleva la ronda.
