@@ -2,7 +2,7 @@
 
 Mod para intentar devolver el multijugador (Chaos Squad) a Sunset Overdrive en Steam PC.
 
-**Versión 0.54.0: multijugador LAN funcionando entre dos PCs, y Chaos Squad jugable en una PC** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
+**Versión 0.55.0: multijugador LAN funcionando entre dos PCs, y Chaos Squad jugable en una PC** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
 (`SunsetOnline.log`), el mod puede usar las funciones de LAN del juego según `lan_role` en el
 `.ini`. En `commandline.txt` hacen falta `-lan` y `-cryptography none` en **todas** las PCs
 (el cifrado de fábrica usaba una clave del servicio en línea, que ya no existe):
@@ -38,6 +38,9 @@ Sunset.exe ──carga──> XInput9_1_0.dll (nuestro cargador) ──carga─�
 | `src/core/` | Piezas reutilizables que no saben nada del juego: log, configuración, lectura de memoria, crashes, ganchos de importaciones y espía de red. |
 | `src/game/` | Lo que sabemos de Sunset.exe: versión soportada y direcciones (igual que `symbols.csv`). |
 | `src/mod/` | El punto de entrada del mod y los vigilantes que usan lo de `game/`. |
+
+El exe viene cifrado y se descifra al abrirse. Desde la 0.55, `code_gate.cpp` espera a que termine
+antes de instalar los desvíos: la 0.54 los ponía a medias y en una PC el juego no llegó a abrir.
 
 ## Jugar por LAN (dos PCs en la misma red)
 

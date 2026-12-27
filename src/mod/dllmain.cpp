@@ -10,6 +10,7 @@
 #include "game/game_info.hpp"
 #include "core/instance.hpp"
 #include "mod/chaos_squad.hpp"
+#include "mod/code_gate.hpp"
 #include "mod/game_fixes.hpp"
 #include "mod/hang_watcher.hpp"
 #include "mod/lan_experiment.hpp"
@@ -215,6 +216,8 @@ DWORD WINAPI ModMain(LPVOID self) {
     forcer.emplace(*exe);
   }
 
+  so::CodeGate codeGate(*exe);
+
   // Arreglos de errores del juego en red: siempre activos, solo tocan código conocido.
   so::GameFixes fixes(*exe);
 
@@ -256,8 +259,13 @@ DWORD WINAPI ModMain(LPVOID self) {
         so::log::Warn("Espía de red: no encontré las funciones de red del juego; sigo sin espiar");
       }
     }
-    fixes.Tick();
-    chaos.Tick();
+    // Los que cambian código del juego esperan a que esté completo; los que
+    // solo leen pueden trabajar desde el principio.
+    const bool codeReady = codeGate.Tick();
+    if (codeReady) {
+      fixes.Tick();
+      chaos.Tick();
+    }
     if (globals) {
       globals->Tick();
       modes->Tick();
@@ -270,7 +278,7 @@ DWORD WINAPI ModMain(LPVOID self) {
     if (forcer) {
       forcer->Tick();
     }
-    if (lanHost) {
+    if (lanHost && codeReady) {
       lanHost->Tick();
     }
     if (lan) {
