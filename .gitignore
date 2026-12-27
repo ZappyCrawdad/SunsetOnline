@@ -1,0 +1,13 @@
+# Nunca subir archivos del juego, volcados ni logs.
+*.dmp
+*.log
+logs/
+build/
+out/
+.vs/
+*.exe
+*.pdb
+*.ilk
+*.obj
+assets_archive/
+commandline.txt

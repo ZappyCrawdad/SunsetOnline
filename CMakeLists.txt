@@ -1,0 +1,51 @@
+cmake_minimum_required(VERSION 3.20)
+project(SunsetOnline VERSION 0.34.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+if(MSVC)
+  add_compile_options(/W4 /permissive- /utf-8)
+  # Runtime estático: el jugador no necesita instalar el "Visual C++ Redistributable".
+  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+else()
+  add_compile_options(-Wall -Wextra)
+  add_link_options(-static -static-libgcc -static-libstdc++ $<$<CONFIG:Release>:-s>)
+endif()
+
+# El mod: toda la lógica vive aquí.
+add_library(SunsetOnline SHARED
+  src/mod/dllmain.cpp
+  src/core/log.cpp
+  src/core/config.cpp
+  src/core/memory.cpp
+  src/core/crash.cpp
+  src/core/instance.cpp
+  src/core/import_hook.cpp
+  src/core/call_hook.cpp
+  src/core/byte_patch.cpp
+  src/mod/game_fixes.cpp
+  src/mod/hang_watcher.cpp
+  src/mod/ui_watcher.cpp
+  src/core/winsock_spy.cpp
+  src/game/game_info.cpp
+  src/mod/net_watcher.cpp
+  src/mod/lan_experiment.cpp
+  src/mod/lan_host.cpp
+  src/mod/room_finder.cpp
+)
+target_include_directories(SunsetOnline PRIVATE src)
+target_compile_definitions(SunsetOnline PRIVATE
+  UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX
+  SUNSETONLINE_VERSION="${PROJECT_VERSION}"
+)
+target_link_libraries(SunsetOnline PRIVATE dbghelp)
+set_target_properties(SunsetOnline PROPERTIES PREFIX "")
+
+# El cargador: se hace pasar por XInput9_1_0.dll para que el juego lo cargue solo.
+add_library(XInputProxy SHARED
+  src/loader/xinput_proxy.cpp
+  src/loader/xinput_proxy.def
+)
+target_compile_definitions(XInputProxy PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN)
+set_target_properties(XInputProxy PROPERTIES OUTPUT_NAME "XInput9_1_0" PREFIX "")

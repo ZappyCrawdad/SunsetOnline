@@ -1,0 +1,76 @@
+address,kind,name,comment
+# --- Funciones ---
+7ff719bb1160,func,ParseCommandLine,Lee las opciones de arranque (commandline.txt) una por una
+7ff71b48e920,func,StrCompare,Compara dos textos. Devuelve 0 si son iguales (como strcmp)
+7ff71b48e700,func,StrToInt,Convierte texto a numero entero (como atoi)
+# --- Variables globales puestas por ParseCommandLine ---
+7ff71d2b77d0,byte,g_unlockChaosSquad,-unlock_chaos_squad. Solo se escribe; nadie la lee en la version final
+7ff71d2b77d1,byte,g_unlockChaosSquadSave,-unlock_chaos_squad_save. Solo se escribe
+7ff71d295d0c,dword,g_gameMode,-campaign / -riotsquad / -riot_squad. Modo de juego; se copia a config+0x24 en 7ff71990cbf1
+7ff71d295cf8,byte,g_autoHost,-autohost. Solo se escribe; nadie la lee en la version final
+7ff71d295cf9,byte,g_autoJoin,-autojoin <direccion> o -auto_network_game_nonhost. Se lee en 7ff71990cfd4 para elegir entre lanzar anfitrion o cliente
+7ff71d295d18,ptr,g_autoJoinAddress,Texto de la direccion pasada a -autojoin
+7ff71c7e0034,byte,g_lanMode,-lan o -lan_mode <numero>. OJO: -lan_mode necesita un numero despues (ej. -lan_mode 1). Se lee en 7ff71990dd3c
+7ff71d295d04,byte,g_autoNetworkGame,-auto_network_game. Se lee en 7ff71990cf81: si vale 1 el juego lanza otra copia de si mismo (anfitrion o cliente)
+7ff71d295d05,byte,g_autoNetworkGameFlag2,Lo pone -auto_network_game junto a g_autoNetworkGame. Uso desconocido
+7ff71d2963c0,label,g_gameModeControl,Objeto GameModeControl. +0x88..+0xb0 = tabla de modos (Boot DebugFrontend Lobby Loading Gameplay FullscreenMovie). +0xb8 = modo actual (en el menu principal es ModeLobby)
+7ff71990cdf0,func,ModeDebugFrontend_Update,Maquina de estados del modo DebugFrontend. Contiene el lanzador de -auto_network_game
+7ff71af6e1a0,func,SpawnLocalTestInstance,Herramienta de desarrollo: abre una 2a copia de Sunset.exe con CreateProcessW y -monitor_process -no_disk_cmdline -windowx -windowy mas argumentos extra
+7ff71b48e000,func,FormatString,Equivale a snprintf(buffer; tamano; formato; ...)
+7ff719b6ead0,func,FindGameUI_StartRoomList,Pantalla GUI::FindGameUI (buscador de partidas LAN). Crea el Net::RoomList con lan = (g_lanMode != 0)
+7ff719b6e680,func,FindGameUI_SetGameList,Envia la lista de partidas encontradas a la interfaz Flash (In Game / In Lobby)
+7ff71bb07f20,label,FindGameUI_vftable,Tabla virtual de GUI::FindGameUI. Comandos findGame joinGame refreshList
+7ff71d26c700,label,g_findGameUI,Objeto global GUI::FindGameUI (existe siempre). Su archivo findGame.gfx no viene en el juego
+7ff71af440e0,func,RoomListParams_Init,Inicializa los parametros de busqueda de salas. Offset 0xb0 = buscar en LAN
+7ff71af44190,func,RoomList_Start,Arranca la busqueda de salas (params; callback; contexto). Lo usan FindGameUI y CrossGameSystem
+7ff71af4aa6e,func,RoomListLan_CreateSocket,Socket UDP multicast 226.0.0.1 para descubrir partidas en LAN
+7ff71af4ad6c,func,RoomListLan_ProcessRequest,Envia la peticion de descubrimiento LAN con sendto
+7ff719bf26ef,label,CrossGame_StartRoomList,Busqueda de partidas de Chaos Squad (CrossGameSystem). El flag LAN llega como argumento
+7ff71af4d180,func,NetConnection_UpdateConnections,Transporte de red: TCP fiable + UDP no fiable con punch-through y cifrado
+7ff71af42550,func,Net_Init,Copia la configuracion de red a g_netConfig. Si esta activada hace WSAStartup y gethostname y crea el buscador LAN
+7ff71af44200,func,RoomList_Init,Crea g_roomListLan si g_netConfig+0x12 (modo LAN) es 1
+7ff71d986330,label,g_netConfig,Config de red: +0x10 activada; +0x12 modo LAN; +0x18 IP local; +0x1c iniciada; +0x1d Winsock arrancado
+7ff71d986818,ptr,g_roomListLan,Buscador de partidas LAN (objeto de 0x1250 bytes). RoomList_Start solo funciona si existe y params+0xb0 = 1
+7ff71af4b1e0,func,RoomListLan_Start,Empieza una busqueda LAN. Llama al callback (sala de 0xf8 bytes o null al terminar; ?; contexto)
+7ff71af4a3e0,func,RoomListLan_Receive,Lee paquetes del puerto 59003. RmRquest (32 bytes) -> ProcessRequest si anuncia partidas; RmResponse (0x118 bytes) -> partida encontrada
+7ff71af4ace0,func,RoomListLan_ProcessRequest,Responde RmResponse por cada sesion anunciada en +0x1228 (2 huecos)
+7ff71af4b140,func,RoomListLan_AddHost,Anade una sesion a la lista de partidas anunciadas (+0x1228) y suma +0x1238
+7ff71af4b460,func,RoomListLan_RemoveHost,Quita una sesion de la lista de partidas anunciadas
+7ff71af439f0,func,SessionManager_CreateSession,Crea una sesion LAN (0x5b70 bytes) y la anuncia con RoomListLan_AddHost
+7ff71d986498,label,g_sessionManager,Gestor de sesiones de red (2 huecos)
+7ff71a8f5d50,func,GameNetManager_StartSession,(gameNet; tipo) crea la sesion de red con los jugadores locales. Unico camino a CreateSession. Exige modo +0x3C = 0
+7ff71a8f5970,func,GameNetManager_Host,Hospedar (estado +0x3c = 2)
+7ff719ba2120,func,GameNet_JoinGame,Unirse a una partida encontrada (sala de 0xf8 bytes). Lo usan FindGameUI y CrossGameSystem
+7ff719ba2b60,func,GameNet_HostGame,Hospedar partida. CrossGameSystem lo llama si no encuentra ninguna
+7ff719ba2170,func,GameNet_Leave,Cierra la partida de red
+7ff71d296358,ptr,g_gameNet,Objeto GameNetManager
+7ff71d296360,dword,g_gameNetState,0 = libre; 1 = arrancando; 9 = en sesion; 10 = fallo
+7ff71a8f57e0,func,GameNetManager_CollectLocalPlayers,Copia jugadores locales a +0x48 (cuenta en +0x68) y falla si no hay ninguno
+7ff719ba26b0,func,GameNet_OnStartResult,Callback que Host y Join pasan al GameNetManager
+7ff719ba28f0,func,GameNet_IsInSession,Devuelve true si g_gameNetState es 9
+7ff719ba2900,func,GameNet_IsBusy,Devuelve true si g_gameNetState no es 0 ni 9
+7ff71af44430,func,PlayerId_Equals,Compara dos ids de jugador de 9 bytes
+7ff71d8cbad0,label,g_localPlayers,Lista de jugadores locales
+7ff71a8f5ad0,func,GameNetManager_Reset,Destruye la sesion y deja el GameNet a cero
+7ff71af49f60,func,Session_Host,Funcion virtual 0xb0 (sesion; info de 0xb4 bytes). Es el paso que faltaba para hospedar en red
+7ff71af48310,func,Session_Join,Funcion virtual 0xb8 (sesion; sala)
+7ff71af4a1b0,func,Session_Update,Funcion virtual 0x128. Termina de hospedar: pone flag 0x2 y avisa al GameNet
+7ff71af43eb0,func,SessionRoomInfo_Ctor,Valores por defecto de la info de sala (0xb4 bytes)
+7ff71a8f6770,func,GameNetManager_Update,Avanza el modo +0x3c: 2 listo -> 4 en marcha; 3 fallo; 5 cerrar
+7ff71a8f58f0,func,GameNetManager_Join,(gameNet; sala; onResult) StartSession(tipo = sala+0xb0) + Session_Join. Tipo debe ser 0 o 1
+7ff71afc1580,function,NetCrypto_ParseMode,"-cryptography none|partial|simple|tcp_only|udp_only|full (default full=5)"
+7ff71cdf38fc,label,g_netCryptoMode,"0 none,1 partial,2 simple,3 tcp_only,4 udp_only,5 full"
+7ff71afc16b0,function,NetCrypto_Init,"selects codecs per channel into 0x7ff71db31f20"
+7ff71afc1960,function,AesGcmCodec_Encrypt,"BCryptEncrypt; returns 0 if no key -> send 0 bytes"
+7ff71afc1b00,function,AesGcmCodec_SetKey,"BCryptGenerateSymmetricKey"
+7ff71af4c7e0,function,Session_SendToPeers,"encodes with codec and sends to each connection"
+7ff71a8951f0,function,MissionState_SendSyncToJoiner,"builds MissionState*Sync messages; ActiveMissionStore (2KB/entry) overflows 1KB message -> crash; patched jle at +0x12456E8"
+7ff71a89ca30,function,NetMessage_WriteChunkedField,"writes data as %d_ fields of 32 bytes; lookup -1 corrupts memory"
+7ff71b761890,function,Ui_DispatchEvent,"vfunc 0xB0 finds target screen; null on joiner -> pushes empty screen each event (stack grows) and crash at +0x2111ABC; patched at +0x2111A12 and +0x2111ABC"
+7ff71b4d4960,function,UiStack_PopScreen,"pops top screen without checking empty stack (count at this+0x398) -> joiner corrupts UI stack; patched early return"
+7ff71b4d3400,function,Ui_EndGpuQuery,"ID3D11DeviceContext::End(query) with null query on joiner -> d3d11 crash; patched"
+7ff71d988b08,label,g_uiManager,"UI manager; +0x390 screen stack data, +0x398 count, entry 0x310 bytes"
+7ff71d295d0c,dword,g_gameMode,"0 = -campaign, 1 = -riotsquad/-riot_squad/-riot_server"
+7ff71d295cf8,byte,g_riotServer,"-riot_server (dedicated server?) also sets g_gameMode=1"
+7ff71d295cea,byte,g_lobbyFlag,"-lobby sets 1"
+7ff719ba9e00,function,GameManagerRiotSquad_Ctor,"derives from GameManagerCampaign; created by name via type registry at 7ff71d296cc0 (size 0x318)"

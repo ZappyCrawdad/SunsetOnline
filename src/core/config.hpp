@@ -1,0 +1,34 @@
+#pragma once
+
+// Ajustes del mod, leídos de SunsetOnline.ini. Si falta el archivo o una
+// clave, se usa el valor por defecto que aparece aquí.
+
+#include "core/log.hpp"
+
+#include <filesystem>
+
+namespace so {
+
+struct Config {
+  log::Level logLevel = log::Level::Info;
+  bool watchGlobals = true;      // Vigilar las variables conocidas del juego.
+  int watchIntervalMs = 500;     // Cada cuánto se revisan.
+  bool watchNetwork = true;      // Vigilar el estado de la red del juego.
+  bool spySockets = true;        // Apuntar lo que el juego hace con la red (sockets).
+
+  // Experimental: al llegar al menú principal, pasar al menú de desarrolladores
+  // (ModeDebugFrontend), que es donde vive el lanzador de -auto_network_game.
+  bool forceDebugFrontend = false;
+
+  // Experimental: qué hacer con el multijugador LAN (necesita -lan en
+  // commandline.txt). 0 = nada, 1 = buscar en el menú, 2 = hospedar y
+  // buscarse, 3 = buscar y unirse. Ver mod/lan_experiment.hpp.
+  int lanRole = 0;
+
+  // `instance` es el número de esta copia del juego (1, 2...). La copia N
+  // usa la clave lan_role_N si existe; si no, lan_role.
+  static Config Load(const std::filesystem::path& iniFile, int instance);
+
+};
+
+}  // namespace so
