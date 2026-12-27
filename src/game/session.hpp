@@ -26,4 +26,12 @@ inline bool InGame(uintptr_t exeBase) {
   return memory::SafeRead<uint32_t>(exeBase + net::kGameNetStateRva).value_or(0) == net::kGameNetStateInSession;
 }
 
+// IsHost(): la misma pregunta que hace el juego. Solo desde el hilo del juego.
+inline constexpr uintptr_t kIsHostRva = 0x125F3C0;
+
+inline bool IsHost(uintptr_t exeBase) { return reinterpret_cast<bool (*)(void*)>(exeBase + kIsHostRva)(nullptr); }
+
+// ¿Estamos en la partida de otro jugador?
+inline bool IsGuest(uintptr_t exeBase) { return InGame(exeBase) && !IsHost(exeBase); }
+
 }  // namespace so::game::session

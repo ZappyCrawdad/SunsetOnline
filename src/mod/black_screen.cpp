@@ -3,6 +3,7 @@
 #include "core/hook_installer.hpp"
 #include "core/log.hpp"
 #include "game/session.hpp"
+#include "mod/frame_events.hpp"
 
 #include <array>
 #include <cstddef>
@@ -11,13 +12,6 @@ namespace so::black_screen {
 namespace {
 
 // --- El fundido de la pantalla -------------------------------------------------
-// Update(fundido): se llama en cada fotograma, en el hilo del juego.
-constexpr uintptr_t kUpdateRva = 0x1950050;
-constexpr std::array<uint8_t, 13> kUpdateExpected{
-    0x40, 0x53,                                // push rbx
-    0x48, 0x83, 0xEC, 0x20,                    // sub rsp, 0x20
-    0x0F, 0xB6, 0x81, 0xD5, 0x00, 0x00, 0x00,  // movzx eax, [rcx+0xD5]
-};
 constexpr uintptr_t kFadeRva = 0x4368D60;  // El objeto del fundido (solo hay uno).
 constexpr size_t kToBlackSecondsOffset = 0xBC;
 constexpr size_t kFromBlackSecondsOffset = 0xC4;
@@ -49,16 +43,13 @@ constexpr std::array<uint8_t, 10> kShowMissionStartExpected{
 constexpr float kPatienceSeconds = 1.0f;
 constexpr float kFadeSeconds = 0.3f;
 
-using UpdateFn = void (*)(void* fade);
 using ScriptFadeFn = void (*)(void* action, const void* data);
 using ShowMissionStartFn = void (*)(void* missionManager, uint32_t mission);
 
 uintptr_t g_exeBase = 0;
-bool g_updateHooked = false;
 bool g_fadeOutHooked = false;
 bool g_fadeInHooked = false;
 bool g_showHooked = false;
-UpdateFn g_originalUpdate = nullptr;
 ScriptFadeFn g_originalScriptFadeOut = nullptr;
 ScriptFadeFn g_originalScriptFadeIn = nullptr;
 ShowMissionStartFn g_originalShowMissionStart = nullptr;
@@ -87,7 +78,9 @@ void StartStep(void* fade, int32_t step, size_t secondsOffset) {
 void ScriptFadeOutDetour(void* action, const void* data) {
   const uint32_t players = game::session::PlayerCount(g_exeBase);
   log::Info("[Pantalla] Un guion funde a negro (jugadores en la partida: {})", players);
-  g_darkness = players > 1 ? Darkness::Waiting : Darkness::None;
+  // Sin los otros dos desvíos no sabríamos para quién es el negro.
+  const bool canTell = g_originalShowMissionStart && g_originalScriptFadeIn;
+  g_darkness = canTell && players > 1 ? Darkness::Waiting : Darkness::None;
   g_originalScriptFadeOut(action, data);
 }
 
@@ -112,20 +105,22 @@ void ShowMissionStartDetour(void* missionManager, uint32_t mission) {
   g_originalShowMissionStart(missionManager, mission);
 }
 
-void UpdateDetour(void* fade) {
-  if (reinterpret_cast<uintptr_t>(fade) == g_exeBase + kFadeRva && g_darkness == Darkness::Waiting &&
-      Field<int32_t>(fade, kStepOffset) == kStepStayBlack &&
+void OnFrame() {
+  void* fade = reinterpret_cast<void*>(g_exeBase + kFadeRva);
+  if (g_darkness == Darkness::Waiting && Field<int32_t>(fade, kStepOffset) == kStepStayBlack &&
       Field<float>(fade, kStepSecondsOffset) >= kPatienceSeconds) {
     log::Info("[Pantalla] Otro jugador está decidiendo una tarea; quito el negro en esta PC");
     StartStep(fade, kStepFromBlack, kFromBlackSecondsOffset);
     g_darkness = Darkness::Released;
   }
-  g_originalUpdate(fade);
 }
 
 }  // namespace
 
-void Init(uintptr_t exeBase) { g_exeBase = exeBase; }
+void Init(uintptr_t exeBase) {
+  g_exeBase = exeBase;
+  frame_events::Subscribe(&OnFrame);
+}
 
 void Tick() {
   if (!g_showHooked) {
@@ -139,11 +134,6 @@ void Tick() {
   if (!g_fadeInHooked) {
     g_fadeInHooked = hook::Install("Pantalla", "volver del negro de los guiones", g_exeBase + kScriptFadeInRva,
                                    kScriptFadeExpected, &ScriptFadeInDetour, &g_originalScriptFadeIn);
-  }
-  // Sin los otros tres no sabríamos para quién es el negro.
-  if (g_originalShowMissionStart && g_originalScriptFadeOut && g_originalScriptFadeIn && !g_updateHooked) {
-    g_updateHooked = hook::Install("Pantalla", "fundido de la pantalla", g_exeBase + kUpdateRva, kUpdateExpected,
-                                   &UpdateDetour, &g_originalUpdate);
   }
 }
 

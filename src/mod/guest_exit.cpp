@@ -29,8 +29,6 @@ constexpr size_t kValueDataOffset = 0x20;
 constexpr uint32_t kValueTypeMask = 0x8F;
 constexpr uint32_t kValueTypeInt = 3;
 
-// IsHost(): la misma pregunta que hace el juego antes de cerrar la partida.
-constexpr uintptr_t kIsHostRva = 0x125F3C0;
 // GameNet_Leave(): cierra la sesión de red de esta PC.
 constexpr uintptr_t kLeaveRva = 0x552170;
 
@@ -55,8 +53,7 @@ void ProcessCommandDetour(void* menu, uint32_t command, const void* values, uint
   if (!exit) {
     return;
   }
-  const bool host = reinterpret_cast<bool (*)(void*)>(g_exeBase + kIsHostRva)(nullptr);
-  if (host || !game::session::InGame(g_exeBase)) {
+  if (!game::session::IsGuest(g_exeBase)) {
     log::Info("[Salir] Salir al menú principal: el juego cierra su propia partida");
     return;
   }
