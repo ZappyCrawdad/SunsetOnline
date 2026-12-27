@@ -2,8 +2,7 @@
 
 #include "core/hook_installer.hpp"
 #include "core/log.hpp"
-#include "core/memory.hpp"
-#include "game/net_info.hpp"
+#include "game/session.hpp"
 #include "mod/chaos_session.hpp"
 
 #include <array>
@@ -29,17 +28,10 @@ uintptr_t g_exeBase = 0;
 bool g_hooked = false;
 SendSignalFn g_originalSendSignal = nullptr;
 
-bool PlayingAlone() {
-  namespace net = game::net;
-  const auto gameNet = memory::SafeRead<uintptr_t>(g_exeBase + net::kGameNetRva).value_or(0);
-  const auto session = gameNet ? memory::SafeRead<uintptr_t>(gameNet + net::kGameNetSessionOffset).value_or(0) : 0;
-  return !session || memory::SafeRead<uint32_t>(session + net::kSessionPeerCountOffset).value_or(0) == 0;
-}
-
 void SendSignalDetour(uint32_t name, bool overNetwork, const char* text) {
   if (chaos_session::Active()) {
     if (name == kTeamWipe) {
-      if (PlayingAlone()) {
+      if (game::session::PeerCount(g_exeBase) == 0) {
         log::Info("[Reglas] Moriste jugando solo: la misión sigue");
         return;
       }

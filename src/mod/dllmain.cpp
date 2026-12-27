@@ -9,6 +9,7 @@
 #include "core/winsock_spy.hpp"
 #include "game/game_info.hpp"
 #include "core/instance.hpp"
+#include "mod/black_screen.hpp"
 #include "mod/chaos_squad.hpp"
 #include "mod/code_gate.hpp"
 #include "mod/game_fixes.hpp"
@@ -217,6 +218,7 @@ DWORD WINAPI ModMain(LPVOID self) {
   }
 
   so::CodeGate codeGate(*exe);
+  so::black_screen::Init(exe->base);
 
   // Arreglos de errores del juego en red: siempre activos, solo tocan código conocido.
   so::GameFixes fixes(*exe);
@@ -265,6 +267,7 @@ DWORD WINAPI ModMain(LPVOID self) {
     if (codeReady) {
       fixes.Tick();
       chaos.Tick();
+      so::black_screen::Tick();
     }
     if (globals) {
       globals->Tick();

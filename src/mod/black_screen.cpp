@@ -1,0 +1,148 @@
+#include "mod/black_screen.hpp"
+
+#include "core/hook_installer.hpp"
+#include "core/log.hpp"
+#include "game/session.hpp"
+
+#include <array>
+#include <cstddef>
+
+namespace so::black_screen {
+namespace {
+
+// --- El fundido de la pantalla -------------------------------------------------
+// Update(fundido): se llama en cada fotograma, en el hilo del juego.
+constexpr uintptr_t kUpdateRva = 0x1950050;
+constexpr std::array<uint8_t, 13> kUpdateExpected{
+    0x40, 0x53,                                // push rbx
+    0x48, 0x83, 0xEC, 0x20,                    // sub rsp, 0x20
+    0x0F, 0xB6, 0x81, 0xD5, 0x00, 0x00, 0x00,  // movzx eax, [rcx+0xD5]
+};
+constexpr uintptr_t kFadeRva = 0x4368D60;  // El objeto del fundido (solo hay uno).
+constexpr size_t kToBlackSecondsOffset = 0xBC;
+constexpr size_t kFromBlackSecondsOffset = 0xC4;
+constexpr size_t kStepSecondsOffset = 0xCC;    // Tiempo que lleva en el paso actual.
+constexpr size_t kStepOffset = 0xD0;
+constexpr size_t kStepChangedOffset = 0xD5;    // byte: 1 = el paso acaba de empezar.
+constexpr int32_t kStepFromBlack = 6;
+constexpr int32_t kStepToBlack = 8;
+constexpr int32_t kStepStayBlack = 9;
+
+// --- Lo que llega de los guiones de las misiones ---------------------------------
+// HandleFadeOut / HandleFadeIn(acción, datos): un guion pide el negro, o pide
+// volver a ver la ciudad, aquí o en otra PC. Las dos empiezan igual.
+constexpr uintptr_t kScriptFadeOutRva = 0x274B70;
+constexpr uintptr_t kScriptFadeInRva = 0x274B40;
+constexpr std::array<uint8_t, 9> kScriptFadeExpected{
+    0x40, 0x53,              // push rbx
+    0x48, 0x83, 0xEC, 0x20,  // sub rsp, 0x20
+    0x48, 0x8B, 0xDA,        // mov rbx, rdx
+};
+// ShowMissionStartUI(gestor, misión): abre la pantalla de la tarea en esta PC.
+constexpr uintptr_t kShowMissionStartRva = 0x2CA250;
+constexpr std::array<uint8_t, 10> kShowMissionStartExpected{
+    0x48, 0x89, 0x5C, 0x24, 0x08,  // mov [rsp+0x08], rbx
+    0x48, 0x89, 0x6C, 0x24, 0x10,  // mov [rsp+0x10], rbp
+};
+
+// Damos este tiempo a la pantalla de la tarea para abrirse antes de quitar el negro.
+constexpr float kPatienceSeconds = 1.0f;
+constexpr float kFadeSeconds = 0.3f;
+
+using UpdateFn = void (*)(void* fade);
+using ScriptFadeFn = void (*)(void* action, const void* data);
+using ShowMissionStartFn = void (*)(void* missionManager, uint32_t mission);
+
+uintptr_t g_exeBase = 0;
+bool g_updateHooked = false;
+bool g_fadeOutHooked = false;
+bool g_fadeInHooked = false;
+bool g_showHooked = false;
+UpdateFn g_originalUpdate = nullptr;
+ScriptFadeFn g_originalScriptFadeOut = nullptr;
+ScriptFadeFn g_originalScriptFadeIn = nullptr;
+ShowMissionStartFn g_originalShowMissionStart = nullptr;
+
+// Estas funciones corren todas en el hilo del juego.
+enum class Darkness {
+  None,      // No hay ningún negro que vigilar.
+  Waiting,   // Un guion pidió el negro; esperamos a ver para quién es la tarea.
+  Mine,      // La tarea se abrió aquí: el negro se queda, es su fondo.
+  Released,  // Era para otra PC y ya quitamos el negro.
+};
+Darkness g_darkness = Darkness::None;
+
+template <class T>
+T& Field(void* object, size_t offset) {
+  return *reinterpret_cast<T*>(static_cast<uint8_t*>(object) + offset);
+}
+
+void StartStep(void* fade, int32_t step, size_t secondsOffset) {
+  Field<float>(fade, secondsOffset) = kFadeSeconds;
+  Field<float>(fade, kStepSecondsOffset) = 0.0f;
+  Field<int32_t>(fade, kStepOffset) = step;
+  Field<uint8_t>(fade, kStepChangedOffset) = 1;
+}
+
+void ScriptFadeOutDetour(void* action, const void* data) {
+  g_darkness = game::session::PeerCount(g_exeBase) > 0 ? Darkness::Waiting : Darkness::None;
+  g_originalScriptFadeOut(action, data);
+}
+
+void ScriptFadeInDetour(void* action, const void* data) {
+  const bool alreadyVisible = g_darkness == Darkness::Released;
+  g_darkness = Darkness::None;
+  if (alreadyVisible) {
+    return;  // El fundido del juego empieza en negro: aquí se vería como un parpadeo.
+  }
+  g_originalScriptFadeIn(action, data);
+}
+
+void ShowMissionStartDetour(void* missionManager, uint32_t mission) {
+  if (g_darkness == Darkness::Released) {
+    // Tardó más de lo que esperamos, pero sí era para nosotros.
+    log::Info("[Pantalla] La tarea era para esta PC; vuelvo a poner el fondo negro");
+    StartStep(reinterpret_cast<void*>(g_exeBase + kFadeRva), kStepToBlack, kToBlackSecondsOffset);
+  }
+  if (g_darkness != Darkness::None) {
+    g_darkness = Darkness::Mine;
+  }
+  g_originalShowMissionStart(missionManager, mission);
+}
+
+void UpdateDetour(void* fade) {
+  if (reinterpret_cast<uintptr_t>(fade) == g_exeBase + kFadeRva && g_darkness == Darkness::Waiting &&
+      Field<int32_t>(fade, kStepOffset) == kStepStayBlack &&
+      Field<float>(fade, kStepSecondsOffset) >= kPatienceSeconds) {
+    log::Info("[Pantalla] Otro jugador está decidiendo una tarea; quito el negro en esta PC");
+    StartStep(fade, kStepFromBlack, kFromBlackSecondsOffset);
+    g_darkness = Darkness::Released;
+  }
+  g_originalUpdate(fade);
+}
+
+}  // namespace
+
+void Init(uintptr_t exeBase) { g_exeBase = exeBase; }
+
+void Tick() {
+  if (!g_showHooked) {
+    g_showHooked = hook::Install("Pantalla", "abrir la pantalla de la tarea", g_exeBase + kShowMissionStartRva,
+                                 kShowMissionStartExpected, &ShowMissionStartDetour, &g_originalShowMissionStart);
+  }
+  if (!g_fadeOutHooked) {
+    g_fadeOutHooked = hook::Install("Pantalla", "fundido a negro de los guiones", g_exeBase + kScriptFadeOutRva,
+                                    kScriptFadeExpected, &ScriptFadeOutDetour, &g_originalScriptFadeOut);
+  }
+  if (!g_fadeInHooked) {
+    g_fadeInHooked = hook::Install("Pantalla", "volver del negro de los guiones", g_exeBase + kScriptFadeInRva,
+                                   kScriptFadeExpected, &ScriptFadeInDetour, &g_originalScriptFadeIn);
+  }
+  // Sin los otros tres no sabríamos para quién es el negro.
+  if (g_originalShowMissionStart && g_originalScriptFadeOut && g_originalScriptFadeIn && !g_updateHooked) {
+    g_updateHooked = hook::Install("Pantalla", "fundido de la pantalla", g_exeBase + kUpdateRva, kUpdateExpected,
+                                   &UpdateDetour, &g_originalUpdate);
+  }
+}
+
+}  // namespace so::black_screen

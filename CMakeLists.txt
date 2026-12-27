@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(SunsetOnline VERSION 0.55.0 LANGUAGES CXX)
+project(SunsetOnline VERSION 0.56.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -34,6 +34,7 @@ add_library(SunsetOnline SHARED
   src/mod/lan_host.cpp
   src/mod/chaos_squad.cpp
   src/game/missions.cpp
+  src/mod/black_screen.cpp
   src/mod/code_gate.cpp
   src/mod/mission_watcher.cpp
   src/mod/mission_world.cpp
