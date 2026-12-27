@@ -14,6 +14,7 @@
 #include "mod/hang_watcher.hpp"
 #include "mod/lan_experiment.hpp"
 #include "mod/lan_host.hpp"
+#include "mod/mission_watcher.hpp"
 #include "mod/net_watcher.hpp"
 #include "mod/ui_watcher.hpp"
 
@@ -196,10 +197,12 @@ DWORD WINAPI ModMain(LPVOID self) {
 
   std::optional<GlobalsWatcher> globals;
   std::optional<ModeWatcher> modes;
+  std::optional<so::MissionWatcher> missions;
   std::optional<so::NetWatcher> network;
   if (cfg.watchGlobals) {
     globals.emplace(*exe);
     modes.emplace(*exe);
+    missions.emplace(*exe);
   }
   std::optional<so::UiWatcher> ui;
   if (cfg.watchNetwork) {
@@ -258,6 +261,7 @@ DWORD WINAPI ModMain(LPVOID self) {
     if (globals) {
       globals->Tick();
       modes->Tick();
+      missions->Tick();
     }
     if (network) {
       network->Tick();
