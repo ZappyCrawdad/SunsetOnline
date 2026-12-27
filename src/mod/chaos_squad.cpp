@@ -25,6 +25,20 @@ constexpr uintptr_t kWorldListRva = 0x353A0E8;  // La lista global de mundos.
 // GetGameType(): el tipo de partida actual (0 campaña, 1 Chaos Squad).
 constexpr uintptr_t kGetGameTypeRva = 0x12AA140;
 
+// GameManagerRiotSquad_Update(manager, dt): el "director" de Chaos Squad. Es
+// una máquina de estados: el estado actual es un byte en manager+0x88 (0 a 29).
+constexpr uintptr_t kRiotUpdateRva = 0x560070;
+constexpr std::array<uint8_t, 18> kRiotUpdateExpected{
+    0x40, 0x55,                                // push rbp
+    0x53,                                      // push rbx
+    0x48, 0x8D, 0xAC, 0x24, 0x68, 0xFE, 0xFF, 0xFF,  // lea rbp, [rsp-0x198]
+    0x48, 0x81, 0xEC, 0x98, 0x02, 0x00, 0x00,  // sub rsp, 0x298
+};
+constexpr size_t kRiotStateOffset = 0x88;
+// La actualización solo avanza si estas dos comprobaciones dan "sí".
+constexpr size_t kIsAuthorityVtableSlot = 0x30 / 8;  // manager->vtable[6]()
+constexpr uintptr_t kRiotReadyRva = 0x55DC40;        // RiotSquad_IsReady()
+
 constexpr int kGameTypeCampaign = 0;
 constexpr int kGameTypeChaosSquad = 1;
 
@@ -32,7 +46,12 @@ using StartGameFn = void (*)(void* lobby, int gameType, bool showPrompt);
 using GetWorldFn = void* (*)(void* worldList, int index, int gameType);
 using GetGameTypeFn = int (*)();
 
+using RiotUpdateFn = void (*)(void* manager, float dt);
+using BoolMethodFn = bool (*)(void* self);
+using BoolFn = bool (*)();
+
 uintptr_t g_exeBase = 0;
+RiotUpdateFn g_originalRiotUpdate = nullptr;
 bool g_enabled = false;
 StartGameFn g_originalStartGame = nullptr;
 
@@ -70,6 +89,53 @@ void StartGameDetour(void* lobby, int gameType, bool showPrompt) {
   log::Info("[Chaos] Tipo de partida tras empezar: {}", GameFunction<GetGameTypeFn>(kGetGameTypeRva)());
 }
 
+// Lo que vimos en la última vuelta, para escribir en el log solo los cambios.
+struct RiotSnapshot {
+  void* manager = nullptr;
+  int state = -1;
+  bool authority = false;
+  bool ready = false;
+  bool operator==(const RiotSnapshot&) const = default;
+};
+RiotSnapshot g_lastRiot;
+
+RiotSnapshot TakeSnapshot(void* manager) {
+  RiotSnapshot now;
+  now.manager = manager;
+  now.state = *reinterpret_cast<int8_t*>(static_cast<uint8_t*>(manager) + kRiotStateOffset);
+  auto** vtable = *reinterpret_cast<void***>(manager);
+  now.authority = reinterpret_cast<BoolMethodFn>(vtable[kIsAuthorityVtableSlot])(manager);
+  now.ready = GameFunction<BoolFn>(kRiotReadyRva)();
+  return now;
+}
+
+// Solo observa: llama a la función original y apunta si cambió algo.
+void RiotUpdateDetour(void* manager, float dt) {
+  g_originalRiotUpdate(manager, dt);
+  const RiotSnapshot now = TakeSnapshot(manager);
+  if (!(now == g_lastRiot)) {
+    log::Info("[Chaos] Director 0x{:X}: estado {} -> {} | autoridad = {} | listo = {}",
+              reinterpret_cast<uintptr_t>(manager), g_lastRiot.state, now.state, now.authority, now.ready);
+    g_lastRiot = now;
+  }
+}
+
+template <size_t N>
+bool InstallHook(const char* name, uintptr_t address, const std::array<uint8_t, N>& expected, const void* detour,
+                 void** original) {
+  switch (hook::HookFunction(address, expected, detour, original)) {
+    case hook::CallHookResult::NotReady:
+      return false;  // Lo intentamos otra vez en el siguiente Tick.
+    case hook::CallHookResult::Installed:
+      log::Info("[Chaos] Desvío de \"{}\" instalado", name);
+      return true;
+    case hook::CallHookResult::Failed:
+      log::Error("[Chaos] No se pudo instalar el desvío de \"{}\"", name);
+      return true;
+  }
+  return true;
+}
+
 }  // namespace
 
 ChaosSquad::ChaosSquad(const memory::Module& exe, bool enabled) : exe_(exe) {
@@ -79,23 +145,16 @@ ChaosSquad::ChaosSquad(const memory::Module& exe, bool enabled) : exe_(exe) {
 }
 
 void ChaosSquad::Tick() {
-  if (finished_) {
-    return;
+  if (!startHooked_) {
+    startHooked_ = InstallHook("empezar partida", exe_.base + kStartGameRva, kStartGameExpected,
+                               reinterpret_cast<const void*>(&StartGameDetour),
+                               reinterpret_cast<void**>(&g_originalStartGame));
   }
-  const auto result = hook::HookFunction(exe_.base + kStartGameRva, kStartGameExpected,
-                                         reinterpret_cast<const void*>(&StartGameDetour),
-                                         reinterpret_cast<void**>(&g_originalStartGame));
-  switch (result) {
-    case hook::CallHookResult::NotReady:
-      return;  // Lo intentamos otra vez en el siguiente Tick.
-    case hook::CallHookResult::Installed:
-      log::Info("[Chaos] Desvío de \"empezar partida\" instalado");
-      break;
-    case hook::CallHookResult::Failed:
-      log::Error("[Chaos] No se pudo instalar el desvío de \"empezar partida\"");
-      break;
+  if (!updateHooked_) {
+    updateHooked_ = InstallHook("director de Chaos Squad", exe_.base + kRiotUpdateRva, kRiotUpdateExpected,
+                                reinterpret_cast<const void*>(&RiotUpdateDetour),
+                                reinterpret_cast<void**>(&g_originalRiotUpdate));
   }
-  finished_ = true;
 }
 
 }  // namespace so

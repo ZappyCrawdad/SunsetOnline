@@ -13,6 +13,9 @@
 // Este módulo desvía ModeLobby_StartGame y, si chaos_squad = 1 en el .ini,
 // cambia el 0 por un 1. Antes comprueba que el juego tenga algún mundo de
 // Chaos Squad; si no lo tiene, deja la campaña normal y lo apunta en el log.
+//
+// También observa al "director" de Chaos Squad (GameManagerRiotSquad) y
+// apunta en el log en qué estado está, para saber dónde se queda esperando.
 
 #include "core/memory.hpp"
 
@@ -27,7 +30,8 @@ class ChaosSquad {
 
  private:
   memory::Module exe_;
-  bool finished_ = false;
+  bool startHooked_ = false;
+  bool updateHooked_ = false;
 };
 
 }  // namespace so
