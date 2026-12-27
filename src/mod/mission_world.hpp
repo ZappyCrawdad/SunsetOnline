@@ -1,6 +1,9 @@
 #pragma once
 
-// Deja la ciudad "terminada" cuando jugamos Chaos Squad.
+// Prepara las misiones de la ciudad cuando jugamos Chaos Squad.
+//
+// 1. Reinicia las misiones de Chaos Squad que quedaron a medias en otra ronda.
+// 2. Deja "terminada" la parte de la campaña.
 //
 // Cada misión de la campaña tiene hasta tres versiones de su parte de la
 // ciudad: sin empezar, en curso y completada. Al cargar, el juego mira tu
@@ -24,10 +27,6 @@ extern const uintptr_t kWorldStartRva;
 extern const std::array<uint8_t, 7> kWorldStartExpected;
 
 void Init(uintptr_t exeBase, bool enabled);
-
-// La configuración de Chaos Squad (la tiene el director). De ella sacamos qué
-// misiones son de Chaos Squad, para no tocarlas.
-void SetRiotConfig(void* config);
 
 // Sustituye a MissionSystem::OnWorldStart(gestor).
 void WorldStartDetour(void* missionManager);

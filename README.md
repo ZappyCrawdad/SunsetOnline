@@ -2,7 +2,7 @@
 
 Mod para intentar devolver el multijugador (Chaos Squad) a Sunset Overdrive en Steam PC.
 
-**Versión 0.45.0: multijugador LAN funcionando entre dos PCs, y primer intento de Chaos Squad** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
+**Versión 0.46.0: multijugador LAN funcionando entre dos PCs, y primer intento de Chaos Squad** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
 (`SunsetOnline.log`), el mod puede usar las funciones de LAN del juego según `lan_role` en el
 `.ini`. En `commandline.txt` hacen falta `-lan` y `-cryptography none` en **todas** las PCs
 (el cifrado de fábrica usaba una clave del servicio en línea, que ya no existe):
@@ -58,7 +58,7 @@ las cabinas que lo hacían en Xbox se quitaron. Con `chaos_squad=1` en `SunsetOn
 en quien hospeda), el mod cambia ese 0 por un 1, siempre que el juego tenga un mundo de
 Chaos Squad. Si no lo tiene, sigue con la campaña y lo apunta en el log (`[Chaos]`).
 
-Estado (0.45): el modo arranca, pero todavía no hemos podido jugar una misión completa.
+Estado (0.46): el modo arranca, pero todavía no hemos podido jugar una misión completa.
 
 Cómo funciona: el "director" (`GameManagerRiotSquad`, paso actual en el byte +0x88) lleva la ronda.
 Para prepararla necesita la lista de zonas activas de la partida. En Xbox la llenaba el
@@ -71,9 +71,11 @@ siempre, separado de la misión por el "Invisible Wall" de Fizzco (un muro propi
 cambió solo dónde aparecía, y el juego lo devolvía enseguida al sitio de antes. La 0.44 fijó el
 inicio de toda la partida, y el log mostró que algo lo cambiaba justo después de aparecer.
 
-La sospecha actual (por el código del juego, sin confirmar) es la misión de campaña que tienes en
-curso: su guion también arranca en Chaos Squad, te mueve y cierra la zona. La 0.45 carga la ciudad
-como si esas misiones estuvieran completadas (`mission_world.cpp`), sin marcarlas en tu progreso.
+El punto al que nos devolvía se llama `CHK_Area1_Fort` y es de la defensa nocturna
+(`RS_A1_NIGHT_DEFENSE`). Los archivos de esa misión traen el teletransporte a la base y un muro
+invisible. Estaba "en curso" en la partida guardada, junto con otras cuatro de Chaos Squad: el juego
+guarda la ronda al salir. Por eso arrancaba en cada prueba. La 0.46 reinicia las misiones de Chaos Squad al empezar una partida
+(`mission_world.cpp`). Las misiones de campaña se cargan como completadas, sin marcarlas.
 
 De la 0.37 a la 0.41 el mod rellenaba la ronda a mano; eso queda solo como plan B.
 

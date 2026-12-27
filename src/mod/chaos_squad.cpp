@@ -457,7 +457,6 @@ bool SetNetCheckpointDetour(void* netGame, uint32_t checkpoint) {
 // Observa al director y, al entrar en el paso 2, le prepara la ronda.
 void RiotUpdateDetour(void* manager, float dt) {
   const int state = Field<int8_t>(manager, kRiotStateOffset);
-  mission_world::SetRiotConfig(Field<void*>(manager, kRiotConfigOffset));
   if (state != kRiotStateChooseArea) {
     g_preparedFor = nullptr;  // Al volver al paso 2 habrá que preparar otra ronda.
   } else if (g_preparedFor != manager) {

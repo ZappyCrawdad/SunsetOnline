@@ -51,12 +51,29 @@ static_assert(sizeof(MissionEntry) == 0x30);
 static_assert(offsetof(MissionEntry, cityVersion) == 0x1C);
 static_assert(offsetof(MissionEntry, forceCompleted) == 0x28);
 
+// DeactivateMission(gestor, nombre): la deja como "sin empezar" (solo el anfitrión).
+constexpr uintptr_t kDeactivateMissionRva = 0x123F490;
+
+// La tabla de archivos de configuración ya cargados. Se busca por el hash de la
+// ruta: claves[i] == hash, y entonces la ficha es fichas + índices[i] * tamaño.
+constexpr uintptr_t kHashPathRva = 0x1E42770;  // HashPath(&salida, ruta)
+constexpr uintptr_t kConfigKeysRva = 0x37A6770;
+constexpr uintptr_t kConfigIndicesRva = 0x37A6778;
+constexpr uintptr_t kConfigSlotsRva = 0x37A6784;
+constexpr uintptr_t kConfigRecordsRva = 0x37A67A0;
+constexpr uintptr_t kConfigRecordSizeRva = 0x37A67A8;
+constexpr size_t kConfigRecordDataOffset = 0x38;
+constexpr const char* kRiotConfigPath = "configs/GameManagerRiotSquadConfig/GameManagerRiotSquadConfig.config";
+
+constexpr int kSavedNotStarted = 0;
 constexpr int kSavedActive = 1;
-constexpr std::string_view kRiotPrefix = "RS_";  // Los guiones de Chaos Squad empiezan así.
+constexpr std::string_view kCollectiblePrefix = "COLL_";  // Coleccionables: siempre están en curso y no estorban.
+
+// Los guiones de Chaos Squad empiezan por RS_ (Riot Squad) o CS_ (los de los DLC).
+bool IsRiotMission(std::string_view name) { return name.starts_with("RS_") || name.starts_with("CS_"); }
 
 uintptr_t g_exeBase = 0;
 bool g_enabled = false;
-void* g_riotConfig = nullptr;
 
 template <class T>
 T& Field(void* object, size_t offset) {
@@ -72,20 +89,66 @@ std::string MissionName(const MissionEntry& mission) {
   return buffer;
 }
 
+template <class T>
+T Global(uintptr_t rva) {
+  return *reinterpret_cast<T*>(g_exeBase + rva);
+}
+
+// Busca la configuración de Chaos Squad entre las ya cargadas, o nullptr.
+void* FindRiotConfig() {
+  uint32_t hash = 0;
+  reinterpret_cast<uint32_t* (*)(uint32_t*, const char*)>(g_exeBase + kHashPathRva)(&hash, kRiotConfigPath);
+  const auto* keys = Global<const uint32_t*>(kConfigKeysRva);
+  const auto* indices = Global<const int32_t*>(kConfigIndicesRva);
+  const auto slots = Global<uint32_t>(kConfigSlotsRva);
+  auto* records = Global<uint8_t*>(kConfigRecordsRva);
+  if (hash == 0 || !keys || !indices || !records || slots == 0) {
+    return nullptr;
+  }
+  for (uint32_t step = 0; step < slots; ++step) {
+    const uint32_t slot = (hash % slots + step) % slots;
+    if (keys[slot] == 0) {
+      return nullptr;  // Un hueco vacío: no está.
+    }
+    if (keys[slot] == hash) {
+      return Field<void*>(records + indices[slot] * Global<int64_t>(kConfigRecordSizeRva), kConfigRecordDataOffset);
+    }
+  }
+  return nullptr;
+}
+
 // Las misiones que el propio juego daría por completadas; vacío si no puede saberlo.
 std::vector<uint32_t> PreviousMissions(void* manager) {
+  void* riotConfig = FindRiotConfig();
   void* order = static_cast<uint8_t*>(manager) + kMissionOrderOffset;
   const int known = Field<int>(order, kMissionOrderCountOffset);
   log::Info("[Misiones] Orden de misiones: {} relaciones cargadas | configuración de Chaos Squad: {}", known,
-            g_riotConfig ? "sí" : "no");
-  if (known <= 0 || !g_riotConfig) {
+            riotConfig ? "sí" : "no");
+  if (known <= 0 || !riotConfig) {
     return {};
   }
   std::vector<uint32_t> hashes(kMaxPreviousMissions);
   const auto getPrevious = reinterpret_cast<int (*)(void*, uint32_t, uint32_t*, int)>(g_exeBase + kGetPreviousMissionsRva);
-  const int count = getPrevious(order, Field<uint32_t>(g_riotConfig, kConfigUnlockMissionOffset), hashes.data(), kMaxPreviousMissions);
+  const int count = getPrevious(order, Field<uint32_t>(riotConfig, kConfigUnlockMissionOffset), hashes.data(), kMaxPreviousMissions);
   hashes.resize(std::clamp(count, 0, kMaxPreviousMissions));
   return hashes;
+}
+
+// Si sales a mitad de una ronda, tu partida guarda sus misiones como "en
+// curso" y en la siguiente ronda arrancan todas a la vez. La peor es la defensa
+// nocturna: te lleva a la base y levanta el muro. Empezamos siempre de cero.
+void ResetRiotMissions(void* manager, const MissionEntry* missions, int count, const int* savedStates) {
+  const auto deactivate = reinterpret_cast<void (*)(void*, const char*)>(g_exeBase + kDeactivateMissionRva);
+  for (int i = 0; i < count; ++i) {
+    const std::string name = MissionName(missions[i]);
+    if (!IsRiotMission(name) || savedStates[i] == kSavedNotStarted) {
+      continue;
+    }
+    const int before = savedStates[i];
+    // Pasamos el texto del propio juego, por si guarda el puntero para después.
+    deactivate(manager, Field<const char*>(missions[i].asset, kMissionAssetNameOffset));
+    log::Info("[Misiones] Misión de Chaos Squad de otra ronda: {} | estado {} -> {}", name, before, savedStates[i]);
+  }
 }
 
 void ForceFinishedCity(void* manager) {
@@ -98,12 +161,14 @@ void ForceFinishedCity(void* manager) {
     return;
   }
 
+  ResetRiotMissions(manager, missions, count, savedStates);
+
   const std::vector<uint32_t> previous = PreviousMissions(manager);
   int forced = 0;
   for (int i = 0; i < count; ++i) {
     MissionEntry& mission = missions[i];
     const std::string name = MissionName(mission);
-    if (name.starts_with(kRiotPrefix)) {
+    if (IsRiotMission(name) || name.starts_with(kCollectiblePrefix)) {
       continue;
     }
     const bool active = savedStates[i] == kSavedActive;
@@ -126,8 +191,6 @@ void Init(uintptr_t exeBase, bool enabled) {
   g_exeBase = exeBase;
   g_enabled = enabled;
 }
-
-void SetRiotConfig(void* config) { g_riotConfig = config; }
 
 void WorldStartDetour(void* missionManager) {
   const int gameType = reinterpret_cast<int (*)()>(g_exeBase + kGetGameTypeRva)();
