@@ -8,9 +8,12 @@
 #include "mod/mission_world.hpp"
 #include "mod/player_guard.hpp"
 #include "mod/player_identity.hpp"
+#include "mod/round_mode.hpp"
+#include "mod/solo_rules.hpp"
 #include "mod/title_menu.hpp"
 
 #include <array>
+#include <optional>
 #include <string>
 #include <cstdint>
 
@@ -229,17 +232,21 @@ void EnsureActiveArea() {
   log::Info("[Chaos] La partida ya existía sin zonas; le puse {} (ahora tiene {})", count, CountActiveAreas());
 }
 
-// ¿Esta partida debe ser de Chaos Squad? Sí, si el jugador lo eligió en el menú.
-// Si no pudimos poner la opción en el menú, como antes: siempre que esté activado.
-bool WantsChaosSquad() {
-  const bool requested = chaos_session::TakeRequest();
-  return chaos_session::Enabled() && (requested || !title_menu::Ready());
+// El modo que eligió el jugador en el menú, o nada si quiere la campaña. Si no
+// pudimos poner las opciones en el menú, siempre Chaos Squad (si está activado).
+std::optional<chaos_session::Mode> WantedMode() {
+  const auto requested = chaos_session::TakeRequest();
+  if (!chaos_session::Enabled()) {
+    return std::nullopt;
+  }
+  return requested || title_menu::Ready() ? requested : chaos_session::Mode::ChaosSquad;
 }
 
 // El juego llama aquí (en su propio hilo) cuando va a empezar una partida.
 void StartGameDetour(void* lobby, int gameType, bool showPrompt) {
   log::Info("[Chaos] El juego va a empezar una partida de tipo {} ({})", gameType, GameTypeName(gameType));
-  if (gameType == kGameTypeCampaign && WantsChaosSquad()) {
+  std::optional<chaos_session::Mode> mode = WantedMode();
+  if (gameType == kGameTypeCampaign && mode) {
     void* worldList = reinterpret_cast<void*>(g_exeBase + kWorldListRva);
     void* world = GameFunction<GetWorldFn>(kGetWorldRva)(worldList, 0, kGameTypeChaosSquad);
     if (world) {
@@ -249,11 +256,14 @@ void StartGameDetour(void* lobby, int gameType, bool showPrompt) {
       SelectArea();
     } else {
       log::Warn("[Chaos] El juego no tiene ningún mundo de Chaos Squad cargado; sigo con la campaña");
+      mode.reset();
     }
   }
   const bool isChaos = gameType == kGameTypeChaosSquad;
-  chaos_session::SetActive(isChaos);
-  if (!isChaos) {
+  if (isChaos) {
+    chaos_session::SetActive(mode.value_or(chaos_session::Mode::ChaosSquad));
+  } else {
+    chaos_session::SetActive(std::nullopt);
     ClearSelectedArea();
   }
   g_originalStartGame(lobby, gameType, showPrompt);
@@ -486,8 +496,10 @@ void RiotUpdateDetour(void* manager, float dt) {
   if (state != kRiotStateChooseArea) {
     g_preparedFor = nullptr;  // Al volver al paso 2 habrá que preparar otra ronda.
   } else if (g_preparedFor != manager) {
-    g_preparedFor = manager;
-    PrepareRound(manager);
+    if (!round_mode::TakeOver(manager)) {
+      g_preparedFor = manager;
+      PrepareRound(manager);
+    }
   }
   if (state != 0) {
     g_startPointSetFor = nullptr;
@@ -517,12 +529,12 @@ void RiotUpdateDetour(void* manager, float dt) {
   }
 }
 
-// El juego decide dónde aparece un jugador. Durante la primera misión nos
-// aseguramos de que use su punto de inicio y apuntamos lo que eligió.
+// El juego decide dónde aparece un jugador. La primera vez nos aseguramos de que
+// use el punto de inicio; al reaparecer respetamos el que haya guardado la misión.
 void* ChooseSpawnDetour(void* manager, uint64_t* actor, Matrix* where, uint64_t savedActor, void* player) {
   const uint32_t target = Field<uint32_t>(manager, kRiotSpawnTargetOffset);
   const int state = Field<int8_t>(manager, kRiotStateOffset);
-  if (chaos_session::Active() && target != 0 && state <= kRiotStateFirstMission) {
+  if (chaos_session::Active() && target != 0 && savedActor == 0 && state <= kRiotStateFirstMission) {
     SetStartPoint(target);
   }
   void* result = g_originalChooseSpawn(manager, actor, where, savedActor, player);
@@ -558,6 +570,8 @@ ChaosSquad::ChaosSquad(const memory::Module& exe, bool enabled, int areaIndex) :
   player_guard::Init(exe.base);
   campaign_guard::Init(exe.base);
   title_menu::Init(exe.base);
+  round_mode::Init(exe.base);
+  solo_rules::Init(exe.base);
   menu_texts::Init(exe.base);
   player_identity::Init(exe.base);
   log::Info("[Chaos] Modo Chaos Squad {}", enabled ? "ACTIVADO (chaos_squad = 1): se elige en el menú principal" : "desactivado; solo observo");
@@ -565,6 +579,8 @@ ChaosSquad::ChaosSquad(const memory::Module& exe, bool enabled, int areaIndex) :
 
 void ChaosSquad::Tick() {
   title_menu::Tick();
+  round_mode::Tick();
+  solo_rules::Tick();
   menu_texts::Tick();
   player_identity::Tick();
   if (!startHooked_) {
