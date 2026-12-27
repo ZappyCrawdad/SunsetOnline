@@ -35,6 +35,19 @@ constexpr std::array<uint8_t, 18> kRiotUpdateExpected{
     0x48, 0x81, 0xEC, 0x98, 0x02, 0x00, 0x00,  // sub rsp, 0x298
 };
 constexpr size_t kRiotStateOffset = 0x88;
+// En el paso 2 el director busca la "zona" de la ciudad donde jugar. En Xbox
+// la elegía la cabina (o el emparejamiento); en PC nadie la elige y el
+// director espera para siempre. La guardamos nosotros.
+constexpr int kRiotStateChooseArea = 2;
+constexpr size_t kRiotConfigOffset = 0x90;      // manager+0x90: GameManagerRiotSquadConfig*
+constexpr size_t kRiotAreaHashOffset = 0xFC;    // manager+0xFC: zona elegida (hash del nombre; 0 = ninguna)
+constexpr size_t kConfigAreasOffset = 0x228;    // config+0x228: lista de zonas (RiotSquadAreaDef)
+constexpr size_t kConfigAreaCountOffset = 0x230;  // config+0x230: cuántas zonas hay
+constexpr size_t kAreaDefSize = 0x78;
+constexpr size_t kAreaNameOffset = 0x08;        // RiotSquadAreaDef+0x08: nombre (char*)
+// HashString(texto, semilla): el mismo hash que usa el juego para comparar nombres.
+constexpr uintptr_t kHashStringRva = 0x1E42290;
+constexpr uint32_t kHashSeed = 0xEDB88320;
 // La actualización solo avanza si estas dos comprobaciones dan "sí".
 constexpr size_t kIsAuthorityVtableSlot = 0x30 / 8;  // manager->vtable[6]()
 constexpr uintptr_t kRiotReadyRva = 0x55DC40;        // RiotSquad_IsReady()
@@ -49,10 +62,13 @@ using GetGameTypeFn = int (*)();
 using RiotUpdateFn = void (*)(void* manager, float dt);
 using BoolMethodFn = bool (*)(void* self);
 using BoolFn = bool (*)();
+using HashStringFn = uint32_t (*)(const char* text, uint32_t seed);
 
 uintptr_t g_exeBase = 0;
 RiotUpdateFn g_originalRiotUpdate = nullptr;
 bool g_enabled = false;
+int g_areaIndex = 0;
+void* g_areaChosenFor = nullptr;  // Director al que ya le elegimos zona.
 StartGameFn g_originalStartGame = nullptr;
 
 template <class Fn>
@@ -109,8 +125,46 @@ RiotSnapshot TakeSnapshot(void* manager) {
   return now;
 }
 
-// Solo observa: llama a la función original y apunta si cambió algo.
+template <class T>
+T& Field(void* object, size_t offset) {
+  return *reinterpret_cast<T*>(static_cast<uint8_t*>(object) + offset);
+}
+
+// Si el director espera una zona y nadie la eligió, elegimos la del .ini.
+void ChooseAreaIfMissing(void* manager) {
+  if (!g_enabled || g_areaChosenFor == manager || Field<int8_t>(manager, kRiotStateOffset) != kRiotStateChooseArea ||
+      Field<uint32_t>(manager, kRiotAreaHashOffset) != 0) {
+    return;
+  }
+  g_areaChosenFor = manager;  // Solo una vez por partida, salga bien o mal.
+  void* config = Field<void*>(manager, kRiotConfigOffset);
+  if (!config) {
+    log::Warn("[Chaos] El director no tiene configuración; no puedo elegir zona");
+    return;
+  }
+  const uint32_t count = Field<uint32_t>(config, kConfigAreaCountOffset);
+  auto* areas = Field<uint8_t*>(config, kConfigAreasOffset);
+  if (count == 0 || !areas) {
+    log::Warn("[Chaos] La configuración de Chaos Squad no tiene zonas");
+    return;
+  }
+  for (uint32_t i = 0; i < count; ++i) {
+    const char* name = *reinterpret_cast<const char**>(areas + i * kAreaDefSize + kAreaNameOffset);
+    log::Info("[Chaos] Zona {}: {}", i, name ? name : "(sin nombre)");
+  }
+  const uint32_t index = static_cast<uint32_t>(g_areaIndex) < count ? static_cast<uint32_t>(g_areaIndex) : 0;
+  const char* name = *reinterpret_cast<const char**>(areas + index * kAreaDefSize + kAreaNameOffset);
+  if (!name) {
+    log::Warn("[Chaos] La zona {} no tiene nombre", index);
+    return;
+  }
+  Field<uint32_t>(manager, kRiotAreaHashOffset) = GameFunction<HashStringFn>(kHashStringRva)(name, kHashSeed);
+  log::Info("[Chaos] Nadie eligió zona: elijo la {} ({})", index, name);
+}
+
+// Observa al director y, si hace falta, le elige la zona.
 void RiotUpdateDetour(void* manager, float dt) {
+  ChooseAreaIfMissing(manager);
   g_originalRiotUpdate(manager, dt);
   const RiotSnapshot now = TakeSnapshot(manager);
   if (!(now == g_lastRiot)) {
@@ -138,9 +192,10 @@ bool InstallHook(const char* name, uintptr_t address, const std::array<uint8_t, 
 
 }  // namespace
 
-ChaosSquad::ChaosSquad(const memory::Module& exe, bool enabled) : exe_(exe) {
+ChaosSquad::ChaosSquad(const memory::Module& exe, bool enabled, int areaIndex) : exe_(exe) {
   g_exeBase = exe.base;
   g_enabled = enabled;
+  g_areaIndex = areaIndex;
   log::Info("[Chaos] Modo Chaos Squad {}", enabled ? "ACTIVADO (chaos_squad = 1)" : "desactivado; solo observo");
 }
 

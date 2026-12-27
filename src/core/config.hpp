@@ -28,6 +28,8 @@ struct Config {
   // Experimental: al empezar partida, arrancar Chaos Squad en vez de la
   // campaña (ver mod/chaos_squad.hpp). La copia N usa chaos_squad_N si existe.
   bool chaosSquad = false;
+  // Zona de la ciudad para Chaos Squad cuando nadie la elige (0 = la primera).
+  int chaosArea = 0;
 
   // `instance` es el número de esta copia del juego (1, 2...). La copia N
   // usa la clave lan_role_N si existe; si no, lan_role.

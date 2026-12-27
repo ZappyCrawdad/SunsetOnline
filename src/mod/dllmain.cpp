@@ -217,7 +217,7 @@ DWORD WINAPI ModMain(LPVOID self) {
 
   // Siempre lo instalamos: con chaos_squad = 0 solo apunta qué tipo de
   // partida empieza el juego.
-  so::ChaosSquad chaos(*exe, cfg.chaosSquad);
+  so::ChaosSquad chaos(*exe, cfg.chaosSquad, cfg.chaosArea);
 
   std::optional<so::LanExperiment> lan;
   std::optional<so::LanHost> lanHost;

@@ -27,6 +27,7 @@ Config Config::Load(const std::filesystem::path& iniFile, int instance) {
   const int baseChaos = GetPrivateProfileIntW(L"experimental", L"chaos_squad", cfg.chaosSquad ? 1 : 0, path);
   const std::wstring chaosKey = L"chaos_squad_" + std::to_wstring(instance);
   cfg.chaosSquad = GetPrivateProfileIntW(L"experimental", chaosKey.c_str(), baseChaos, path) != 0;
+  cfg.chaosArea = std::max(0, static_cast<int>(GetPrivateProfileIntW(L"experimental", L"chaos_area", 0, path)));
   return cfg;
 }
 

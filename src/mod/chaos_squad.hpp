@@ -23,7 +23,8 @@ namespace so {
 
 class ChaosSquad {
  public:
-  ChaosSquad(const memory::Module& exe, bool enabled);
+  // areaIndex: qué zona de la ciudad usar si nadie la elige (0 = la primera).
+  ChaosSquad(const memory::Module& exe, bool enabled, int areaIndex);
 
   // Instala el desvío en cuanto el código del juego esté listo en memoria.
   void Tick();
