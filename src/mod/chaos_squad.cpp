@@ -4,6 +4,7 @@
 #include "core/log.hpp"
 
 #include <array>
+#include <string>
 #include <cstdint>
 
 namespace so {
@@ -45,6 +46,12 @@ constexpr size_t kConfigAreasOffset = 0x228;    // config+0x228: lista de zonas 
 constexpr size_t kConfigAreaCountOffset = 0x230;  // config+0x230: cuántas zonas hay
 constexpr size_t kAreaDefSize = 0x78;
 constexpr size_t kAreaNameOffset = 0x08;        // RiotSquadAreaDef+0x08: nombre (char*)
+constexpr size_t kAreaMissionsOffset = 0x20;    // RiotSquadAreaDef+0x20: misiones (RiotSquadMissionDef)
+constexpr size_t kAreaMissionCountOffset = 0x28;
+constexpr size_t kMissionDefSize = 0x160;
+constexpr size_t kMissionNameOffset = 0x08;     // Suponemos que el nombre va igual que en la zona.
+constexpr size_t kMissionHashOffset = 0x104;    // Hash con el que el director busca la misión.
+constexpr size_t kRiotMissionHashOffset = 0x100;  // manager+0x100: misión elegida (0 = ninguna)
 // HashString(texto, semilla): el mismo hash que usa el juego para comparar nombres.
 constexpr uintptr_t kHashStringRva = 0x1E42290;
 constexpr uint32_t kHashSeed = 0xEDB88320;
@@ -68,7 +75,8 @@ uintptr_t g_exeBase = 0;
 RiotUpdateFn g_originalRiotUpdate = nullptr;
 bool g_enabled = false;
 int g_areaIndex = 0;
-void* g_areaChosenFor = nullptr;  // Director al que ya le elegimos zona.
+void* g_preparedFor = nullptr;  // Director al que ya preparamos la ronda (en este paso 2).
+uint32_t g_nextMission = 0;      // Siguiente misión a elegir (vamos en orden).
 StartGameFn g_originalStartGame = nullptr;
 
 template <class Fn>
@@ -130,41 +138,107 @@ T& Field(void* object, size_t offset) {
   return *reinterpret_cast<T*>(static_cast<uint8_t*>(object) + offset);
 }
 
-// Si el director espera una zona y nadie la eligió, elegimos la del .ini.
-void ChooseAreaIfMissing(void* manager) {
-  if (!g_enabled || g_areaChosenFor == manager || Field<int8_t>(manager, kRiotStateOffset) != kRiotStateChooseArea ||
-      Field<uint32_t>(manager, kRiotAreaHashOffset) != 0) {
-    return;
+// Lee un nombre del juego (char*) sin arriesgarnos a leer memoria inválida.
+std::string ReadName(const void* text) {
+  char buffer[64] = {};
+  if (!text || !memory::SafeCopy(reinterpret_cast<uintptr_t>(text), buffer, sizeof(buffer) - 1)) {
+    return "(sin nombre)";
   }
-  g_areaChosenFor = manager;  // Solo una vez por partida, salga bien o mal.
-  void* config = Field<void*>(manager, kRiotConfigOffset);
-  if (!config) {
-    log::Warn("[Chaos] El director no tiene configuración; no puedo elegir zona");
-    return;
+  std::string name(buffer);
+  for (char c : name) {
+    if (c < 0x20 || c > 0x7E) {
+      return "(sin nombre)";
+    }
   }
-  const uint32_t count = Field<uint32_t>(config, kConfigAreaCountOffset);
-  auto* areas = Field<uint8_t*>(config, kConfigAreasOffset);
-  if (count == 0 || !areas) {
-    log::Warn("[Chaos] La configuración de Chaos Squad no tiene zonas");
-    return;
-  }
-  for (uint32_t i = 0; i < count; ++i) {
-    const char* name = *reinterpret_cast<const char**>(areas + i * kAreaDefSize + kAreaNameOffset);
-    log::Info("[Chaos] Zona {}: {}", i, name ? name : "(sin nombre)");
-  }
-  const uint32_t index = static_cast<uint32_t>(g_areaIndex) < count ? static_cast<uint32_t>(g_areaIndex) : 0;
-  const char* name = *reinterpret_cast<const char**>(areas + index * kAreaDefSize + kAreaNameOffset);
-  if (!name) {
-    log::Warn("[Chaos] La zona {} no tiene nombre", index);
-    return;
-  }
-  Field<uint32_t>(manager, kRiotAreaHashOffset) = GameFunction<HashStringFn>(kHashStringRva)(name, kHashSeed);
-  log::Info("[Chaos] Nadie eligió zona: elijo la {} ({})", index, name);
+  return name.empty() ? "(sin nombre)" : name;
 }
 
-// Observa al director y, si hace falta, le elige la zona.
+uint32_t HashName(const char* name) { return GameFunction<HashStringFn>(kHashStringRva)(name, kHashSeed); }
+
+// Zona i de la configuración del director (RiotSquadAreaDef), o nullptr.
+uint8_t* AreaAt(void* config, uint32_t index) {
+  const uint32_t count = Field<uint32_t>(config, kConfigAreaCountOffset);
+  auto* areas = Field<uint8_t*>(config, kConfigAreasOffset);
+  return (areas && index < count) ? areas + index * kAreaDefSize : nullptr;
+}
+
+const char* AreaName(const uint8_t* area) { return *reinterpret_cast<const char* const*>(area + kAreaNameOffset); }
+
+// Busca la zona cuyo nombre tiene ese hash.
+uint8_t* FindArea(void* config, uint32_t hash) {
+  const uint32_t count = Field<uint32_t>(config, kConfigAreaCountOffset);
+  for (uint32_t i = 0; i < count; ++i) {
+    uint8_t* area = AreaAt(config, i);
+    if (AreaName(area) && HashName(AreaName(area)) == hash) {
+      return area;
+    }
+  }
+  return nullptr;
+}
+
+// Cada vez que el director entra en el paso 2 ("preparar ronda") necesita una
+// zona y una misión. En Xbox las elegían la cabina y la votación; en PC nadie
+// lo hace. Si faltan, las elegimos nosotros: la zona del .ini y, dentro de
+// ella, las misiones una detrás de otra.
+void PrepareRound(void* manager) {
+  if (!g_enabled) {
+    return;
+  }
+  void* config = Field<void*>(manager, kRiotConfigOffset);
+  if (!config || Field<uint32_t>(config, kConfigAreaCountOffset) == 0) {
+    log::Warn("[Chaos] El director no tiene zonas configuradas; no puedo elegir");
+    return;
+  }
+
+  auto& areaHash = Field<uint32_t>(manager, kRiotAreaHashOffset);
+  uint8_t* area = areaHash != 0 ? FindArea(config, areaHash) : nullptr;
+  if (!area) {
+    const uint32_t count = Field<uint32_t>(config, kConfigAreaCountOffset);
+    for (uint32_t i = 0; i < count; ++i) {
+      log::Info("[Chaos] Zona {}: {}", i, ReadName(AreaName(AreaAt(config, i))));
+    }
+    const uint32_t index = static_cast<uint32_t>(g_areaIndex) < count ? static_cast<uint32_t>(g_areaIndex) : 0;
+    area = AreaAt(config, index);
+    if (!AreaName(area)) {
+      log::Warn("[Chaos] La zona {} no tiene nombre", index);
+      return;
+    }
+    areaHash = HashName(AreaName(area));
+    log::Info("[Chaos] Nadie eligió zona: elijo la {} ({})", index, ReadName(AreaName(area)));
+  }
+
+  auto& missionHash = Field<uint32_t>(manager, kRiotMissionHashOffset);
+  if (missionHash != 0) {
+    return;  // El juego ya tiene misión.
+  }
+  const uint32_t missionCount = *reinterpret_cast<uint32_t*>(area + kAreaMissionCountOffset);
+  auto* missions = *reinterpret_cast<uint8_t**>(area + kAreaMissionsOffset);
+  if (missionCount == 0 || !missions) {
+    log::Warn("[Chaos] La zona {} no tiene misiones; el juego pasará a la defensa nocturna", ReadName(AreaName(area)));
+    return;
+  }
+  for (uint32_t i = 0; i < missionCount; ++i) {
+    uint8_t* mission = missions + i * kMissionDefSize;
+    log::Info("[Chaos] Misión {} de la zona: {} (hash 0x{:08X})", i,
+              ReadName(*reinterpret_cast<const char**>(mission + kMissionNameOffset)),
+              *reinterpret_cast<uint32_t*>(mission + kMissionHashOffset));
+  }
+  const uint32_t index = g_nextMission++ % missionCount;
+  uint8_t* mission = missions + index * kMissionDefSize;
+  missionHash = *reinterpret_cast<uint32_t*>(mission + kMissionHashOffset);
+  log::Info("[Chaos] Nadie eligió misión: elijo la {} ({})", index,
+            ReadName(*reinterpret_cast<const char**>(mission + kMissionNameOffset)));
+}
+
+// Observa al director y, al entrar en el paso 2, le prepara la ronda.
 void RiotUpdateDetour(void* manager, float dt) {
-  ChooseAreaIfMissing(manager);
+  const int state = Field<int8_t>(manager, kRiotStateOffset);
+  if (state != kRiotStateChooseArea) {
+    g_preparedFor = nullptr;  // Al volver al paso 2 habrá que preparar otra ronda.
+  } else if (g_preparedFor != manager) {
+    g_preparedFor = manager;
+    PrepareRound(manager);
+  }
   g_originalRiotUpdate(manager, dt);
   const RiotSnapshot now = TakeSnapshot(manager);
   if (!(now == g_lastRiot)) {
