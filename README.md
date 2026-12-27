@@ -2,7 +2,7 @@
 
 Mod para intentar devolver el multijugador (Chaos Squad) a Sunset Overdrive en Steam PC.
 
-**Versión 0.42.0: multijugador LAN funcionando entre dos PCs, y primer intento de Chaos Squad** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
+**Versión 0.43.0: multijugador LAN funcionando entre dos PCs, y primer intento de Chaos Squad** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
 (`SunsetOnline.log`), el mod puede usar las funciones de LAN del juego según `lan_role` en el
 `.ini`. En `commandline.txt` hacen falta `-lan` y `-cryptography none` en **todas** las PCs
 (el cifrado de fábrica usaba una clave del servicio en línea, que ya no existe):
@@ -58,7 +58,7 @@ las cabinas que lo hacían en Xbox se quitaron. Con `chaos_squad=1` en `SunsetOn
 en quien hospeda), el mod cambia ese 0 por un 1, siempre que el juego tenga un mundo de
 Chaos Squad. Si no lo tiene, sigue con la campaña y lo apunta en el log (`[Chaos]`).
 
-Estado (0.42): el modo arranca, pero todavía no hemos podido jugar una misión completa.
+Estado (0.43): el modo arranca, pero todavía no hemos podido jugar una misión completa.
 
 Cómo funciona: el "director" (`GameManagerRiotSquad`, paso actual en el byte +0x88) lleva la ronda.
 Para prepararla necesita la lista de zonas activas de la partida. En Xbox la llenaba el
@@ -66,9 +66,12 @@ emparejamiento; en PC queda vacía y el director no elige ni zona, ni misión, n
 El juego trae una opción de línea de comandos, `-area Area1`, que llena esa lista. Desde la 0.42 el
 mod hace lo mismo con la zona de `chaos_area` (0 = Area1 ... 5 = Area6).
 
-Historia: de la 0.37 a la 0.41 el mod rellenaba esos datos a mano, con problemas (un muro invisible
-en la 0.39, la misión sin marcar en el mapa en la 0.41). Eso queda solo como plan B, sin la
-escritura en manager+0x100 que añadió la 0.41. Está por comprobar si la 0.42 quita el muro.
+Con la 0.42 el juego ya elige zona, misión y punto de inicio, pero el jugador seguía apareciendo en el
+mismo sitio, separado de la misión por el "Invisible Wall" de Fizzco (un muro propio del juego). La
+0.43 hace que el jugador aparezca en el punto de inicio de la misión (función `ChooseSpawn` del
+director). Está por comprobar si con eso queda del lado correcto del muro.
+
+De la 0.37 a la 0.41 el mod rellenaba la ronda a mano; eso queda solo como plan B.
 
 La tabla de puntuación que sale en la pausa se cierra con B en el control; con teclado aún no.
 

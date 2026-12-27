@@ -33,6 +33,7 @@ class ChaosSquad {
   memory::Module exe_;
   bool startHooked_ = false;
   bool updateHooked_ = false;
+  bool spawnHooked_ = false;
 };
 
 }  // namespace so

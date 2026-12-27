@@ -35,6 +35,22 @@ constexpr std::array<uint8_t, 18> kRiotUpdateExpected{
     0x48, 0x8D, 0xAC, 0x24, 0x68, 0xFE, 0xFF, 0xFF,  // lea rbp, [rsp-0x198]
     0x48, 0x81, 0xEC, 0x98, 0x02, 0x00, 0x00,  // sub rsp, 0x298
 };
+// GameManagerRiotSquad_ChooseSpawn(manager, &actor, &matriz, actorGuardado, jugador):
+// decide dónde aparece un jugador. Prueba en orden: un compañero, el último
+// punto guardado, el punto de control de la misión y uno al azar.
+constexpr uintptr_t kChooseSpawnRva = 0x559160;
+constexpr std::array<uint8_t, 15> kChooseSpawnExpected{
+    0x48, 0x89, 0x5C, 0x24, 0x10,  // mov [rsp+0x10], rbx
+    0x4C, 0x89, 0x4C, 0x24, 0x20,  // mov [rsp+0x20], r9
+    0x48, 0x89, 0x4C, 0x24, 0x08,  // mov [rsp+0x08], rcx
+};
+// La misma decisión sin mirar a los compañeros (la usa la de arriba al final).
+constexpr uintptr_t kChooseSpawnAloneRva = 0x561500;
+// Si no es 0, este punto de control manda sobre el de la partida.
+constexpr uintptr_t kCheckpointOverrideRva = 0x3AF72D0;
+constexpr uintptr_t kClearActorHandleRva = 0x1254230;  // Deja un "actor" vacío.
+// Después de este paso ya terminó la primera misión de la ronda.
+constexpr int kRiotStateFirstMission = 9;
 constexpr size_t kRiotStateOffset = 0x88;
 // En el paso 2 el director busca la "zona" de la ciudad donde jugar. En Xbox
 // la elegía la cabina (o el emparejamiento); en PC nadie la elige y el
@@ -97,6 +113,10 @@ using GetWorldFn = void* (*)(void* worldList, int index, int gameType);
 using GetGameTypeFn = int (*)();
 
 using RiotUpdateFn = void (*)(void* manager, float dt);
+// Matriz 4x4 del juego: los números 12, 13 y 14 son la posición x, y, z.
+using Matrix = std::array<float, 16>;
+using ChooseSpawnFn = void* (*)(void* manager, uint64_t* actor, Matrix* where, uint64_t savedActor, void* player);
+using ClearActorHandleFn = void (*)(uint64_t* actor);
 using BoolMethodFn = bool (*)(void* self);
 using BoolFn = bool (*)();
 using MissionStatusFn = int (*)(void* missionManager, const char* script);
@@ -107,6 +127,7 @@ using HashStringFn = uint32_t (*)(const char* text, uint32_t seed);
 
 uintptr_t g_exeBase = 0;
 RiotUpdateFn g_originalRiotUpdate = nullptr;
+ChooseSpawnFn g_originalChooseSpawn = nullptr;
 bool g_enabled = false;
 int g_areaIndex = 0;
 void* g_preparedFor = nullptr;  // Director al que ya preparamos la ronda (en este paso 2).
@@ -399,6 +420,31 @@ void RiotUpdateDetour(void* manager, float dt) {
   }
 }
 
+// Al empezar la ronda, el juego nos ponía en el último punto guardado de la
+// campaña, fuera del muro de la zona. Le pedimos que decida otra vez, sin ese
+// punto guardado y con el punto de inicio de la misión.
+void* ChooseSpawnDetour(void* manager, uint64_t* actor, Matrix* where, uint64_t savedActor, void* player) {
+  void* result = g_originalChooseSpawn(manager, actor, where, savedActor, player);
+  const uint32_t target = Field<uint32_t>(manager, kRiotSpawnTargetOffset);
+  const int state = Field<int8_t>(manager, kRiotStateOffset);
+  auto& checkpointOverride = *reinterpret_cast<uint32_t*>(g_exeBase + kCheckpointOverrideRva);
+  log::Info("[Chaos] Aparición: el juego eligió ({:.1f}, {:.1f}, {:.1f}) | punto guardado = 0x{:X} | punto de la misión = 0x{:X} "
+            "| otro punto = 0x{:X} | estado {}",
+            (*where)[12], (*where)[13], (*where)[14], savedActor, target, checkpointOverride, state);
+  if (!g_enabled || target == 0 || state > kRiotStateFirstMission) {
+    return result;
+  }
+  uint64_t noActor = 0;
+  GameFunction<ClearActorHandleFn>(kClearActorHandleRva)(&noActor);
+  const uint32_t previous = checkpointOverride;
+  checkpointOverride = target;
+  result = GameFunction<ChooseSpawnFn>(kChooseSpawnAloneRva)(manager, actor, where, noActor, player);
+  checkpointOverride = previous;
+  log::Info("[Chaos] Aparición corregida al inicio de la misión: ({:.1f}, {:.1f}, {:.1f})", (*where)[12], (*where)[13],
+            (*where)[14]);
+  return result;
+}
+
 template <size_t N>
 bool InstallHook(const char* name, uintptr_t address, const std::array<uint8_t, N>& expected, const void* detour,
                  void** original) {
@@ -439,6 +485,11 @@ void ChaosSquad::Tick() {
     updateHooked_ = InstallHook("director de Chaos Squad", exe_.base + kRiotUpdateRva, kRiotUpdateExpected,
                                 reinterpret_cast<const void*>(&RiotUpdateDetour),
                                 reinterpret_cast<void**>(&g_originalRiotUpdate));
+  }
+  if (!spawnHooked_) {
+    spawnHooked_ = InstallHook("elegir aparición", exe_.base + kChooseSpawnRva, kChooseSpawnExpected,
+                               reinterpret_cast<const void*>(&ChooseSpawnDetour),
+                               reinterpret_cast<void**>(&g_originalChooseSpawn));
   }
 }
 
