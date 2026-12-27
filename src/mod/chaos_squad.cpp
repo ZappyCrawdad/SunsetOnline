@@ -51,7 +51,13 @@ constexpr size_t kAreaMissionCountOffset = 0x28;
 constexpr size_t kMissionDefSize = 0x160;
 constexpr size_t kMissionNameOffset = 0x08;     // Suponemos que el nombre va igual que en la zona.
 constexpr size_t kMissionHashOffset = 0x104;    // Hash con el que el director busca la misión.
-constexpr size_t kRiotMissionHashOffset = 0x100;  // manager+0x100: misión elegida (0 = ninguna)
+// RiotSquadMissionType: 0 = kFirst (primera de la ronda), 1 = kMiddle (al azar),
+// 2 = kLast (Night Defense). En el paso 2 el director busca una kFirst que no
+// tenga activado el byte +0x148; si no hay, salta directo a la defensa nocturna.
+constexpr size_t kMissionTypeOffset = 0x118;
+constexpr size_t kMissionBlockedOffset = 0x148;
+constexpr uint32_t kMissionTypeFirst = 0;
+constexpr uint32_t kMissionTypeMiddle = 1;
 // HashString(texto, semilla): el mismo hash que usa el juego para comparar nombres.
 constexpr uintptr_t kHashStringRva = 0x1E42290;
 constexpr uint32_t kHashSeed = 0xEDB88320;
@@ -178,8 +184,8 @@ uint8_t* FindArea(void* config, uint32_t hash) {
 
 // Cada vez que el director entra en el paso 2 ("preparar ronda") necesita una
 // zona y una misión. En Xbox las elegían la cabina y la votación; en PC nadie
-// lo hace. Si faltan, las elegimos nosotros: la zona del .ini y, dentro de
-// ella, las misiones una detrás de otra.
+// lo hace. Si falta la zona, elegimos la del .ini; si la zona no tiene
+// "primera misión" disponible, convertimos una de sus misiones en primera.
 void PrepareRound(void* manager) {
   if (!g_enabled) {
     return;
@@ -207,27 +213,48 @@ void PrepareRound(void* manager) {
     log::Info("[Chaos] Nadie eligió zona: elijo la {} ({})", index, ReadName(AreaName(area)));
   }
 
-  auto& missionHash = Field<uint32_t>(manager, kRiotMissionHashOffset);
-  if (missionHash != 0) {
-    return;  // El juego ya tiene misión.
-  }
   const uint32_t missionCount = *reinterpret_cast<uint32_t*>(area + kAreaMissionCountOffset);
   auto* missions = *reinterpret_cast<uint8_t**>(area + kAreaMissionsOffset);
   if (missionCount == 0 || !missions) {
     log::Warn("[Chaos] La zona {} no tiene misiones; el juego pasará a la defensa nocturna", ReadName(AreaName(area)));
     return;
   }
+  auto typeOf = [&](uint32_t i) { return *reinterpret_cast<uint32_t*>(missions + i * kMissionDefSize + kMissionTypeOffset); };
+  auto blockedOf = [&](uint32_t i) { return *(missions + i * kMissionDefSize + kMissionBlockedOffset); };
+  auto nameOf = [&](uint32_t i) {
+    return ReadName(*reinterpret_cast<const char**>(missions + i * kMissionDefSize + kMissionNameOffset));
+  };
+  bool hasFirst = false;
   for (uint32_t i = 0; i < missionCount; ++i) {
-    uint8_t* mission = missions + i * kMissionDefSize;
-    log::Info("[Chaos] Misión {} de la zona: {} (hash 0x{:08X})", i,
-              ReadName(*reinterpret_cast<const char**>(mission + kMissionNameOffset)),
-              *reinterpret_cast<uint32_t*>(mission + kMissionHashOffset));
+    log::Info("[Chaos] Misión {} de la zona: {} | tipo {} | bloqueada {}", i, nameOf(i), typeOf(i), blockedOf(i));
+    hasFirst = hasFirst || (typeOf(i) == kMissionTypeFirst && blockedOf(i) == 0);
   }
-  const uint32_t index = g_nextMission++ % missionCount;
-  uint8_t* mission = missions + index * kMissionDefSize;
-  missionHash = *reinterpret_cast<uint32_t*>(mission + kMissionHashOffset);
-  log::Info("[Chaos] Nadie eligió misión: elijo la {} ({})", index,
-            ReadName(*reinterpret_cast<const char**>(mission + kMissionNameOffset)));
+  if (hasFirst) {
+    log::Info("[Chaos] La zona ya tiene una primera misión disponible; no cambio nada");
+    return;
+  }
+
+  // Ninguna sirve como "primera": convertimos una misión normal (kMiddle) en
+  // primera, solo en memoria y solo durante esta partida. Vamos rotando para
+  // que cada ronda sea otra. Preferimos las que no están bloqueadas.
+  for (int pass = 0; pass < 2; ++pass) {
+    for (uint32_t step = 0; step < missionCount; ++step) {
+      const uint32_t i = (g_nextMission + step) % missionCount;
+      if (typeOf(i) != kMissionTypeMiddle || (pass == 0 && blockedOf(i) != 0)) {
+        continue;
+      }
+      g_nextMission = i + 1;
+      const auto mission = reinterpret_cast<uintptr_t>(missions + i * kMissionDefSize);
+      if (!memory::SafeWriteValue(mission + kMissionTypeOffset, kMissionTypeFirst) ||
+          !memory::SafeWriteValue(mission + kMissionBlockedOffset, uint8_t{0})) {
+        log::Error("[Chaos] No pude modificar la misión {} ({})", i, nameOf(i));
+        return;
+      }
+      log::Info("[Chaos] No había primera misión: uso la {} ({}) como primera", i, nameOf(i));
+      return;
+    }
+  }
+  log::Warn("[Chaos] No encontré ninguna misión normal en la zona; el juego irá a la defensa nocturna");
 }
 
 // Observa al director y, al entrar en el paso 2, le prepara la ronda.
