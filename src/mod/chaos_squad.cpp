@@ -3,6 +3,7 @@
 #include "core/call_hook.hpp"
 #include "core/log.hpp"
 #include "mod/mission_world.hpp"
+#include "mod/player_guard.hpp"
 
 #include <array>
 #include <string>
@@ -136,8 +137,7 @@ using GetWorldFn = void* (*)(void* worldList, int index, int gameType);
 using GetGameTypeFn = int (*)();
 
 using RiotUpdateFn = void (*)(void* manager, float dt);
-// Matriz 4x4 del juego: los números 12, 13 y 14 son la posición x, y, z.
-using Matrix = std::array<float, 16>;
+using player_guard::Matrix;
 using ChooseSpawnFn = void* (*)(void* manager, uint64_t* actor, Matrix* where, uint64_t savedActor, void* player);
 using GetWorldStateFn = void* (*)();
 using SetNetCheckpointFn = bool (*)(void* netGame, uint32_t checkpoint);
@@ -474,6 +474,7 @@ void RiotUpdateDetour(void* manager, float dt) {
     }
   }
   g_originalRiotUpdate(manager, dt);
+  player_guard::Update(dt);
   const RiotSnapshot now = TakeSnapshot(manager);
   if (!(now == g_lastRiot)) {
     log::Info("[Chaos] Director 0x{:X}: estado {} -> {} | autoridad = {} | listo = {} | zonas activas = {} "
@@ -501,6 +502,7 @@ void* ChooseSpawnDetour(void* manager, uint64_t* actor, Matrix* where, uint64_t 
   void* result = g_originalChooseSpawn(manager, actor, where, savedActor, player);
   log::Info("[Chaos] Aparición en ({:.1f}, {:.1f}, {:.1f}) | punto guardado = 0x{:X} | punto de la misión = 0x{:X} | estado {}",
             (*where)[12], (*where)[13], (*where)[14], savedActor, target, state);
+  player_guard::OnSpawn(*where);
   return result;
 }
 
@@ -543,6 +545,7 @@ ChaosSquad::ChaosSquad(const memory::Module& exe, bool enabled, int areaIndex) :
   g_enabled = enabled;
   g_areaIndex = areaIndex;
   mission_world::Init(exe.base, enabled);
+  player_guard::Init(exe.base, enabled);
   log::Info("[Chaos] Modo Chaos Squad {}", enabled ? "ACTIVADO (chaos_squad = 1)" : "desactivado; solo observo");
 }
 
@@ -576,6 +579,11 @@ void ChaosSquad::Tick() {
     checkpointHooked_ = InstallHook("punto de la partida", exe_.base + kSetNetCheckpointRva, kSetNetCheckpointExpected,
                                     reinterpret_cast<const void*>(&SetNetCheckpointDetour),
                                     reinterpret_cast<void**>(&g_originalSetNetCheckpoint));
+  }
+  if (!playerWarpHooked_) {
+    playerWarpHooked_ = InstallHook("teletransporte de guion", exe_.base + player_guard::kWarpRva, player_guard::kWarpExpected,
+                                    reinterpret_cast<const void*>(&player_guard::WarpDetour),
+                                    reinterpret_cast<void**>(&player_guard::g_originalWarp));
   }
   if (!missionsHooked_) {
     missionsHooked_ = InstallHook("ciudad completada", exe_.base + mission_world::kWorldStartRva,
