@@ -20,4 +20,8 @@ uint64_t MyId();
 // lo abre en la ventana de Steam.
 void OpenProfile(uint64_t steamId);
 
+// Las interfaces que ya abrió el juego (nullptr si Steam no responde).
+void* Client();   // ISteamClient
+void* Friends();  // ISteamFriends
+
 }  // namespace so::steam

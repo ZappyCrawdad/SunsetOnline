@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(SunsetOnline VERSION 0.58.0 LANGUAGES CXX)
+project(SunsetOnline VERSION 0.59.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -51,6 +51,9 @@ add_library(SunsetOnline SHARED
   src/mod/menu_texts.cpp
   src/mod/player_identity.cpp
   src/game/steam.cpp
+  src/game/steam_lobby_api.cpp
+  src/mod/steam_lobby.cpp
+  src/mod/steam_tunnel.cpp
   src/game/ui_file.cpp
   src/mod/room_finder.cpp
 )
@@ -59,7 +62,7 @@ target_compile_definitions(SunsetOnline PRIVATE
   UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX
   SUNSETONLINE_VERSION="${PROJECT_VERSION}"
 )
-target_link_libraries(SunsetOnline PRIVATE dbghelp shell32)
+target_link_libraries(SunsetOnline PRIVATE dbghelp shell32 ws2_32)
 set_target_properties(SunsetOnline PROPERTIES PREFIX "")
 
 # El cargador: se hace pasar por XInput9_1_0.dll para que el juego lo cargue solo.

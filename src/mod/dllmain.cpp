@@ -19,6 +19,7 @@
 #include "mod/hang_watcher.hpp"
 #include "mod/lan_experiment.hpp"
 #include "mod/lan_host.hpp"
+#include "mod/steam_lobby.hpp"
 #include "mod/mission_watcher.hpp"
 #include "mod/net_watcher.hpp"
 #include "mod/ui_watcher.hpp"
@@ -243,6 +244,11 @@ DWORD WINAPI ModMain(LPVOID self) {
       lanHost.emplace(*exe, role);
     }
   }
+  // Jugar por internet con salas de Steam (anfitrión = lan_role 2, invitado = 5).
+  const bool steamInvites = cfg.steamInvites && (cfg.lanRole == 2 || cfg.lanRole == 5);
+  if (steamInvites) {
+    so::steam_lobby::Init(*exe, cfg.lanRole == 2);
+  }
 
   // El vigilante de congelamientos va en su propio hilo: si algo bloquea
   // este bucle principal, el vigilante sigue funcionando.
@@ -295,6 +301,9 @@ DWORD WINAPI ModMain(LPVOID self) {
     }
     if (lan) {
       lan->Tick();
+    }
+    if (steamInvites && codeReady) {
+      so::steam_lobby::Tick();
     }
   }
 }

@@ -31,6 +31,9 @@ struct Config {
   // Zona de la ciudad para Chaos Squad cuando nadie la elige (0 = la primera).
   int chaosArea = 0;
 
+  // Jugar por internet: salas e invitaciones de Steam (ver mod/steam_lobby.hpp).
+  bool steamInvites = true;
+
   // `instance` es el número de esta copia del juego (1, 2...). La copia N
   // usa la clave lan_role_N si existe; si no, lan_role.
   static Config Load(const std::filesystem::path& iniFile, int instance);

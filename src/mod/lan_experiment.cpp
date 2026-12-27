@@ -4,6 +4,8 @@
 
 #include <windows.h>
 
+#include <atomic>
+
 #include "game/game_info.hpp"
 #include "game/net_info.hpp"
 #include "mod/lan_host.hpp"
@@ -21,7 +23,11 @@ constexpr auto kWaitInGameplay = 10s;  // Para que el mundo termine de cargar.
 constexpr auto kWaitBeforeLateJoin = 2s;
 constexpr auto kSearchGiveUp = 10s;    // La búsqueda del juego dura unos 2,5 s.
 
+std::atomic<bool> g_joinRequested{false};
+
 }  // namespace
+
+void RequestJoin() { g_joinRequested = true; }
 
 const char* LanRoleName(LanRole role) {
   switch (role) {
@@ -44,6 +50,11 @@ bool LanExperiment::IsRightMoment() {
     const bool keyDown = (GetAsyncKeyState(VK_CONTROL) & 0x8000) && (GetAsyncKeyState(VK_F9) & 0x8000);
     const bool pressed = keyDown && !keyWasDown_;
     keyWasDown_ = keyDown;
+    if (g_joinRequested && game::IsCurrentMode(exe_, game::GameMode::Gameplay)) {
+      g_joinRequested = false;
+      log::Info("[LAN] Me uno a la partida de la sala de Steam...");
+      return true;
+    }
     if (!pressed) {
       return false;
     }

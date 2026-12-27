@@ -67,6 +67,16 @@ uint64_t MyId() {
   return id;
 }
 
+void* Client() {
+  Context* context = GetContext();
+  return context ? context->client : nullptr;
+}
+
+void* Friends() {
+  Context* context = GetContext();
+  return context ? context->friends : nullptr;
+}
+
 void OpenProfile(uint64_t steamId) {
   Context* context = GetContext();
   if (OverlayLoaded() && context && context->friends) {

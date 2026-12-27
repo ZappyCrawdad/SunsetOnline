@@ -203,8 +203,14 @@ int WSAAPI HookRecv(SOCKET s, char* buffer, int length, int flags) {
 
 // Busca la función real en ws2_32.dll, guarda su dirección y redirige el exe
 // hacia nuestro gancho.
+// Las funciones ya enganchadas: nombre -> dónde guardamos a quién llamar.
+std::unordered_map<std::string, void**> g_hooked;
+
 template <class Fn>
 bool Hook(HMODULE ws2, const char* name, Fn& original, Fn replacement) {
+  if (g_hooked.contains(name)) {
+    return false;  // Ya está: no tocar (alguien pudo ponerse en medio).
+  }
   original = reinterpret_cast<Fn>(reinterpret_cast<void*>(GetProcAddress(ws2, name)));
   if (!original) {
     log::Warn("[red] ws2_32 no tiene {}", name);
@@ -214,11 +220,22 @@ bool Hook(HMODULE ws2, const char* name, Fn& original, Fn replacement) {
                                          reinterpret_cast<const void*>(replacement));
   if (slots > 0) {
     log::Info("[red] {}: {} entradas redirigidas", name, slots);
+    g_hooked[name] = reinterpret_cast<void**>(&original);
   }
   return slots > 0;
 }
 
 }  // namespace
+
+void* SwapNext(const char* name, void* next) {
+  const auto it = g_hooked.find(name);
+  if (it == g_hooked.end()) {
+    return nullptr;
+  }
+  void* previous = *it->second;
+  *it->second = next;
+  return previous;
+}
 
 int Install(const memory::Module& target, std::string label) {
   g_target = target;

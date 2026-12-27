@@ -1,0 +1,242 @@
+#include "mod/steam_lobby.hpp"
+
+#include "core/log.hpp"
+#include "game/net_info.hpp"
+#include "game/steam.hpp"
+#include "game/steam_lobby_api.hpp"
+#include "mod/lan_experiment.hpp"
+#include "mod/steam_tunnel.hpp"
+
+#include <windows.h>
+
+#include <atomic>
+#include <chrono>
+#include <optional>
+#include <cstring>
+#include <format>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace so::steam_lobby {
+namespace {
+
+namespace api = steam::api;
+using Clock = std::chrono::steady_clock;
+using namespace std::chrono_literals;
+
+// Steam tarda un poco en abrir el camino entre las dos PCs.
+constexpr auto kJoinDelay = 3s;
+// Al cargar la ciudad la sesión puede cortarse un momento: no cerramos la sala por eso.
+constexpr auto kHostGoneAfter = 15s;
+
+constexpr int kMaxPlayers = 4;
+constexpr const char* kIpKey = "ip";
+
+memory::Module g_exe{};
+bool g_hosts = false;
+bool g_tunnelReady = false;
+
+uint64_t g_lobby = 0;
+api::CallHandle g_call = 0;  // Crear o entrar a una sala, mientras no termine.
+bool g_callIsJoin = false;
+std::atomic<uint64_t> g_wantedLobby{0};  // Invitación aceptada que falta atender.
+std::string g_sharedIp;
+std::set<uint64_t> g_knownMembers;
+bool g_keyWasDown = false;
+std::optional<Clock::time_point> g_joinAt;        // Cuándo pedir unirse a la partida.
+std::optional<Clock::time_point> g_noSessionSince;  // Anfitrión: desde cuándo no hay sesión.
+
+uint32_t LocalIp() {
+  return memory::SafeRead<uint32_t>(g_exe.base + game::net::kConfigRva + game::net::kLocalIpOffset).value_or(0);
+}
+
+bool InSession() {
+  return memory::SafeRead<uint32_t>(g_exe.base + game::net::kGameNetStateRva).value_or(0) ==
+         game::net::kGameNetStateInSession;
+}
+
+std::string IpText(uint32_t ip) {
+  const auto* b = reinterpret_cast<const uint8_t*>(&ip);
+  return std::format("{}.{}.{}.{}", b[0], b[1], b[2], b[3]);
+}
+
+uint32_t ParseIp(const std::string& text) {
+  unsigned a = 0, b = 0, c = 0, d = 0;
+  if (sscanf_s(text.c_str(), "%u.%u.%u.%u", &a, &b, &c, &d) != 4) {
+    return 0;
+  }
+  const uint8_t bytes[4] = {static_cast<uint8_t>(a), static_cast<uint8_t>(b), static_cast<uint8_t>(c),
+                            static_cast<uint8_t>(d)};
+  uint32_t ip = 0;
+  std::memcpy(&ip, bytes, 4);
+  return ip;
+}
+
+void OnJoinRequest(uint64_t lobby) { g_wantedLobby = lobby; }
+
+void OnSessionRequest(uint64_t user) {
+  if (steam_tunnel::IsPeer(user)) {
+    api::AcceptSession(user);
+  }
+}
+
+void Leave(const char* why) {
+  if (g_lobby != 0) {
+    log::Info("[Steam] Salgo de la sala de Steam ({})", why);
+    api::LeaveLobby(g_lobby);
+  }
+  g_lobby = 0;
+  g_sharedIp.clear();
+  g_knownMembers.clear();
+  g_joinAt.reset();
+  steam_tunnel::SetPeers(steam::MyId(), LocalIp(), {});
+}
+
+void FinishCall() {
+  if (g_call == 0) {
+    return;
+  }
+  if (g_callIsJoin) {
+    api::LobbyEnter result{};
+    const auto state = api::Poll(g_call, &result, sizeof(result), api::kLobbyEnterId);
+    if (state == api::CallState::Pending) {
+      return;
+    }
+    g_call = 0;
+    if (state == api::CallState::Failed || result.response != 1) {
+      log::Warn("[Steam] No pude entrar a la sala (respuesta {})", result.response);
+      return;
+    }
+    g_lobby = result.lobby;
+    log::Info("[Steam] Entré a la sala de {}. En cuanto estés dentro de tu partida, me uno",
+              api::FriendName(api::LobbyOwner(g_lobby)));
+    g_joinAt = Clock::now() + kJoinDelay;
+    return;
+  }
+  api::LobbyCreated result{};
+  const auto state = api::Poll(g_call, &result, sizeof(result), api::kLobbyCreatedId);
+  if (state == api::CallState::Pending) {
+    return;
+  }
+  g_call = 0;
+  if (state == api::CallState::Failed || result.result != 1) {
+    log::Warn("[Steam] No pude crear la sala de Steam (resultado {})", result.result);
+    return;
+  }
+  g_lobby = result.lobby;
+  api::SetLobbyData(g_lobby, "juego", "SunsetOnline");
+  log::Info("[Steam] Sala de Steam creada. Invita a tus amigos con Ctrl + F10 o desde Steam (Shift + Tab)");
+}
+
+void UpdateMembers() {
+  const uint64_t me = steam::MyId();
+  const uint32_t myIp = LocalIp();
+  if (const std::string ip = IpText(myIp); myIp != 0 && ip != g_sharedIp) {
+    api::SetMemberData(g_lobby, kIpKey, ip);
+    g_sharedIp = ip;
+  }
+  std::vector<steam_tunnel::Peer> peers;
+  std::set<uint64_t> members;
+  const int count = api::MemberCount(g_lobby);
+  for (int i = 0; i < count; ++i) {
+    const uint64_t member = api::MemberAt(g_lobby, i);
+    if (member == 0 || member == me) {
+      continue;
+    }
+    members.insert(member);
+    peers.push_back({member, ParseIp(api::MemberData(g_lobby, member, kIpKey))});
+    if (!g_knownMembers.contains(member)) {
+      log::Info("[Steam] {} está en la sala (en el túnel es {})", api::FriendName(member),
+                steam_tunnel::FakeIpText(member));
+    }
+  }
+  for (const uint64_t old : g_knownMembers) {
+    if (!members.contains(old)) {
+      log::Info("[Steam] {} salió de la sala", api::FriendName(old));
+    }
+  }
+  g_knownMembers = std::move(members);
+  steam_tunnel::SetPeers(me, myIp, peers);
+}
+
+void CheckInviteKey() {
+  const bool down = (GetAsyncKeyState(VK_CONTROL) & 0x8000) && (GetAsyncKeyState(VK_F10) & 0x8000);
+  const bool pressed = down && !g_keyWasDown;
+  g_keyWasDown = down;
+  if (!pressed) {
+    return;
+  }
+  if (g_lobby == 0) {
+    log::Info("[Steam] Ctrl + F10: todavía no hay sala de Steam (se crea al hospedar la partida)");
+    return;
+  }
+  log::Info("[Steam] Ctrl + F10: abro la ventana de invitar amigos");
+  api::OpenInviteDialog(g_lobby);
+}
+
+}  // namespace
+
+void Init(const memory::Module& exe, bool hosts) {
+  g_exe = exe;
+  g_hosts = hosts;
+}
+
+void Tick() {
+  if (!api::Ready()) {
+    if (!api::Init()) {
+      return;
+    }
+    api::OnJoinRequest(&OnJoinRequest);
+    api::OnSessionRequest(&OnSessionRequest);
+    if (const auto lobby = api::LobbyFromCommandLine()) {
+      log::Info("[Steam] El juego se abrió desde una invitación de Steam");
+      g_wantedLobby = *lobby;
+    }
+  }
+  if (!g_tunnelReady) {
+    g_tunnelReady = steam_tunnel::Install(g_exe);
+    if (!g_tunnelReady) {
+      return;
+    }
+  }
+  CheckInviteKey();
+  FinishCall();
+
+  if (const uint64_t wanted = g_wantedLobby.exchange(0); wanted != 0 && g_call == 0) {
+    if (g_hosts) {
+      log::Warn("[Steam] Este PC es anfitrión (lan_role = 2). Para unirte a otro, pon lan_role = 5");
+    } else if (wanted != g_lobby) {
+      Leave("voy a otra sala");
+      log::Info("[Steam] Entrando a la sala de Steam...");
+      g_call = api::JoinLobby(wanted);
+      g_callIsJoin = true;
+    }
+  }
+
+  const bool inSession = InSession();
+  if (g_hosts && inSession && g_lobby == 0 && g_call == 0) {
+    g_call = api::CreateFriendsLobby(kMaxPlayers);
+    g_callIsJoin = false;
+  }
+  if (g_lobby == 0) {
+    return;
+  }
+  if (g_hosts) {
+    if (inSession) {
+      g_noSessionSince.reset();
+    } else if (!g_noSessionSince) {
+      g_noSessionSince = Clock::now();
+    } else if (Clock::now() - *g_noSessionSince > kHostGoneAfter) {
+      Leave("cerraste la partida");
+      return;
+    }
+  }
+  UpdateMembers();
+  if (g_joinAt && Clock::now() >= *g_joinAt && !g_knownMembers.empty()) {
+    g_joinAt.reset();
+    RequestJoin();
+  }
+}
+
+}  // namespace so::steam_lobby

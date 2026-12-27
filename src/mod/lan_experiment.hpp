@@ -28,6 +28,10 @@ inline bool JoinsFromGameplay(LanRole role) { return role == LanRole::JoinLate |
 
 const char* LanRoleName(LanRole role);
 
+// Pide unirse a la partida encontrada, como si el jugador pulsara Ctrl + F9
+// (solo con lan_role = 5). Se hace en cuanto estemos dentro de la partida.
+void RequestJoin();
+
 class LanExperiment {
  public:
   LanExperiment(const memory::Module& exe, LanRole role);

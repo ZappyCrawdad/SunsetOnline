@@ -15,4 +15,9 @@ namespace so::winsock_spy {
 // otra vez sin peligro: lo ya enganchado no se toca.
 int Install(const memory::Module& target, std::string label);
 
+// Para otro módulo que quiera ponerse entre el espía y Windows: desde ahora el
+// espía llama a `next` en vez de a la función `name` de Windows. Devuelve la que
+// llamaba antes (que `next` debe llamar), o nullptr si el espía no la enganchó.
+void* SwapNext(const char* name, void* next);
+
 }  // namespace so::winsock_spy
