@@ -58,6 +58,13 @@ constexpr size_t kMissionTypeOffset = 0x118;
 constexpr size_t kMissionBlockedOffset = 0x148;
 constexpr uint32_t kMissionTypeFirst = 0;
 constexpr uint32_t kMissionTypeMiddle = 1;
+constexpr size_t kMissionScriptOffset = 0xF8;     // RiotSquadMissionDef+0xF8: nombre del guion de la misión (char*)
+// manager+0x100: hash de la misión en curso. Al terminar una misión, el
+// director solo avanza si el aviso trae este mismo hash.
+constexpr size_t kRiotMissionHashOffset = 0x100;
+// Gestor de misiones del juego (puntero global) y su consulta de estado.
+constexpr uintptr_t kMissionManagerPtrRva = 0x41FB948;
+constexpr uintptr_t kMissionStatusRva = 0x1241170;
 // HashString(texto, semilla): el mismo hash que usa el juego para comparar nombres.
 constexpr uintptr_t kHashStringRva = 0x1E42290;
 constexpr uint32_t kHashSeed = 0xEDB88320;
@@ -77,6 +84,7 @@ using GetGameTypeFn = int (*)();
 using RiotUpdateFn = void (*)(void* manager, float dt);
 using BoolMethodFn = bool (*)(void* self);
 using BoolFn = bool (*)();
+using MissionStatusFn = int (*)(void* missionManager, const char* script);
 using GetWorldStateFn = void* (*)();
 using HashStringFn = uint32_t (*)(const char* text, uint32_t seed);
 
@@ -85,7 +93,8 @@ RiotUpdateFn g_originalRiotUpdate = nullptr;
 bool g_enabled = false;
 int g_areaIndex = 0;
 void* g_preparedFor = nullptr;  // Director al que ya preparamos la ronda (en este paso 2).
-uint32_t g_nextMission = 0;      // Siguiente misión a elegir (vamos en orden).
+uint32_t g_nextMission = 0;
+uint8_t* g_currentMission = nullptr;  // RiotSquadMissionDef que elegimos en esta ronda.      // Siguiente misión a elegir (vamos en orden).
 StartGameFn g_originalStartGame = nullptr;
 
 template <class Fn>
@@ -246,6 +255,11 @@ void PrepareRound(void* manager) {
     log::Info("[Chaos] La zona ya tiene una primera misión disponible; no cambio nada");
     return;
   }
+  auto rememberMission = [&](uint32_t i) {
+    uint8_t* mission = missions + i * kMissionDefSize;
+    g_currentMission = mission;
+    Field<uint32_t>(manager, kRiotMissionHashOffset) = *reinterpret_cast<uint32_t*>(mission + kMissionHashOffset);
+  };
 
   // Ninguna sirve como "primera": convertimos una misión normal (kMiddle) en
   // primera, solo en memoria y solo durante esta partida. Vamos rotando para
@@ -263,11 +277,25 @@ void PrepareRound(void* manager) {
         log::Error("[Chaos] No pude modificar la misión {} ({})", i, nameOf(i));
         return;
       }
-      log::Info("[Chaos] No había primera misión: uso la {} ({}) como primera", i, nameOf(i));
+      rememberMission(i);
+      log::Info("[Chaos] No había primera misión: uso la {} ({}) como primera; guion = {}", i, nameOf(i),
+                ReadName(*reinterpret_cast<const char**>(missions + i * kMissionDefSize + kMissionScriptOffset)));
       return;
     }
   }
   log::Warn("[Chaos] No encontré ninguna misión normal en la zona; el juego irá a la defensa nocturna");
+}
+
+// Pregunta al gestor de misiones cómo va la misión que elegimos.
+void LogMissionStatus() {
+  void* missionManager = *reinterpret_cast<void**>(g_exeBase + kMissionManagerPtrRva);
+  const char* script = *reinterpret_cast<const char**>(g_currentMission + kMissionScriptOffset);
+  if (!missionManager || !script) {
+    log::Warn("[Chaos] No hay gestor de misiones o la misión no tiene guion");
+    return;
+  }
+  log::Info("[Chaos] Estado de la misión {} en el gestor: {}", ReadName(script),
+            GameFunction<MissionStatusFn>(kMissionStatusRva)(missionManager, script));
 }
 
 // Observa al director y, al entrar en el paso 2, le prepara la ronda.
@@ -286,6 +314,9 @@ void RiotUpdateDetour(void* manager, float dt) {
               "| posición copiada = {} | mundo ocupado = {}/{}",
               reinterpret_cast<uintptr_t>(manager), g_lastRiot.state, now.state, now.authority, now.ready,
               now.spawnTarget, now.teleportDone, now.worldBusyA, now.worldBusyB);
+    if (now.state == 3 && g_lastRiot.state != 3 && g_currentMission) {
+      LogMissionStatus();
+    }
     g_lastRiot = now;
   }
 }
