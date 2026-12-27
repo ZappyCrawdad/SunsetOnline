@@ -35,6 +35,8 @@ class ChaosSquad {
   bool updateHooked_ = false;
   bool spawnHooked_ = false;
   bool warpHooked_ = false;
+  bool checkpointHooked_ = false;
+  bool missionsHooked_ = false;
 };
 
 }  // namespace so

@@ -2,10 +2,13 @@
 
 #include "core/call_hook.hpp"
 #include "core/log.hpp"
+#include "mod/mission_world.hpp"
 
 #include <array>
 #include <string>
 #include <cstdint>
+
+#include <windows.h>
 
 namespace so {
 namespace {
@@ -50,6 +53,11 @@ constexpr std::array<uint8_t, 15> kChooseSpawnExpected{
 constexpr size_t kWorldStartPointOffset = 0x18350;
 constexpr size_t kNetGameCheckpointOffset = 0x4D8;
 constexpr uintptr_t kSetNetCheckpointRva = 0x12A48A0;  // (netGame, punto); solo el anfitrión.
+constexpr std::array<uint8_t, 12> kSetNetCheckpointExpected{
+    0x89, 0x54, 0x24, 0x10,                    // mov [rsp+0x10], edx
+    0x53,                                      // push rbx
+    0x48, 0x81, 0xEC, 0x40, 0x02, 0x00, 0x00,  // sub rsp, 0x240
+};
 constexpr uintptr_t kGetWorldStateRva = 0x125EB90;     // El mundo actual.
 // La tabla de puntos de control del mundo y cómo buscar uno por su número.
 constexpr size_t kWorldCheckpointTableOffset = 0x17400;
@@ -147,6 +155,7 @@ uintptr_t g_exeBase = 0;
 RiotUpdateFn g_originalRiotUpdate = nullptr;
 ChooseSpawnFn g_originalChooseSpawn = nullptr;
 CheckpointWarpFn g_originalCheckpointWarp = nullptr;
+SetNetCheckpointFn g_originalSetNetCheckpoint = nullptr;
 void* g_startPointSetFor = nullptr;  // Director al que ya le pusimos el punto de inicio.
 bool g_enabled = false;
 int g_areaIndex = 0;
@@ -434,9 +443,21 @@ void SetStartPoint(uint32_t checkpoint) {
   }
 }
 
+// Apunta quién cambia el punto de control de la partida (la dirección dentro
+// de Sunset.exe desde donde se pidió), para saber qué nos mueve de sitio.
+bool SetNetCheckpointDetour(void* netGame, uint32_t checkpoint) {
+  void* callers[3] = {};
+  RtlCaptureStackBackTrace(1, 3, callers, nullptr);
+  auto rva = [&](int i) { return callers[i] ? reinterpret_cast<uintptr_t>(callers[i]) - g_exeBase : 0; };
+  log::Info("[Chaos] Punto de la partida: 0x{:X} -> 0x{:X} | pedido desde +0x{:X}, +0x{:X}, +0x{:X}",
+            Field<uint32_t>(netGame, kNetGameCheckpointOffset), checkpoint, rva(0), rva(1), rva(2));
+  return g_originalSetNetCheckpoint(netGame, checkpoint);
+}
+
 // Observa al director y, al entrar en el paso 2, le prepara la ronda.
 void RiotUpdateDetour(void* manager, float dt) {
   const int state = Field<int8_t>(manager, kRiotStateOffset);
+  mission_world::SetRiotConfig(Field<void*>(manager, kRiotConfigOffset));
   if (state != kRiotStateChooseArea) {
     g_preparedFor = nullptr;  // Al volver al paso 2 habrá que preparar otra ronda.
   } else if (g_preparedFor != manager) {
@@ -522,6 +543,7 @@ ChaosSquad::ChaosSquad(const memory::Module& exe, bool enabled, int areaIndex) :
   g_exeBase = exe.base;
   g_enabled = enabled;
   g_areaIndex = areaIndex;
+  mission_world::Init(exe.base, enabled);
   log::Info("[Chaos] Modo Chaos Squad {}", enabled ? "ACTIVADO (chaos_squad = 1)" : "desactivado; solo observo");
 }
 
@@ -550,6 +572,17 @@ void ChaosSquad::Tick() {
     warpHooked_ = InstallHook("teletransporte", exe_.base + kCheckpointWarpRva, kCheckpointWarpExpected,
                               reinterpret_cast<const void*>(&CheckpointWarpDetour),
                               reinterpret_cast<void**>(&g_originalCheckpointWarp));
+  }
+  if (!checkpointHooked_) {
+    checkpointHooked_ = InstallHook("punto de la partida", exe_.base + kSetNetCheckpointRva, kSetNetCheckpointExpected,
+                                    reinterpret_cast<const void*>(&SetNetCheckpointDetour),
+                                    reinterpret_cast<void**>(&g_originalSetNetCheckpoint));
+  }
+  if (!missionsHooked_) {
+    missionsHooked_ = InstallHook("ciudad completada", exe_.base + mission_world::kWorldStartRva,
+                                  mission_world::kWorldStartExpected,
+                                  reinterpret_cast<const void*>(&mission_world::WorldStartDetour),
+                                  reinterpret_cast<void**>(&mission_world::g_originalWorldStart));
   }
 }
 
