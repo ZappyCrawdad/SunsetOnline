@@ -5,6 +5,8 @@
 //   - Apunta en el log cada teletransporte y cada salto brusco de posición.
 //   - Ignora los teletransportes al centro exacto del mapa (0, 0, 0). Es lo que
 //     sale cuando el juego busca un lugar que no está cargado, y ahí no hay suelo.
+//   - El juego crea al jugador en ese mismo centro. En cuanto aparece ahí, lo
+//     llevamos a su punto de aparición, antes de que empiece a caer.
 //   - Si aun así el jugador cae por debajo del mapa, lo devuelve a su punto de
 //     aparición.
 

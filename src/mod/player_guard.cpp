@@ -49,6 +49,9 @@ constexpr uintptr_t kFindIndexedComponentRva = 0x198B8C0;
 constexpr uintptr_t kFindPlainComponentRva = 0x17EBE20;
 
 constexpr float kCenterRadius = 0.5F;      // Más cerca que esto de (0,0,0) es "el centro exacto".
+constexpr float kCreatedAtCenterRadius = 5.0F;    // En horizontal: el jugador recién creado está aquí.
+constexpr float kSecondsBetweenPlacements = 0.5F;  // Damos tiempo a que haga efecto antes de repetir.
+constexpr int kMaxPlacements = 10;
 constexpr float kJumpDistance = 25.0F;     // Metros en una sola vuelta para contarlo como salto.
 constexpr float kFallDepth = 40.0F;        // Metros por debajo de la aparición para contarlo como caída.
 constexpr float kRescueHeight = 1.0F;      // Lo devolvemos un poco por encima del suelo.
@@ -65,6 +68,8 @@ Matrix g_spawn{};
 bool g_hasSpawn = false;
 Vec3 g_last{};
 bool g_hasLast = false;
+int g_placements = 0;
+float g_sincePlacement = 0;
 int g_rescues = 0;
 float g_sinceRescue = 0;
 float g_sinceReport = 0;
@@ -105,21 +110,46 @@ void* FindWarpProcessor(void* actor) {
                  : GameFunction<FindFn>(kFindPlainComponentRva)(bytes + kPlainComponentsOffset, type);
 }
 
-void Rescue(void* actor, const Vec3& from) {
+// Lleva al jugador a su punto de aparición. false si aún no se puede.
+bool WarpToSpawn(void* actor) {
   void* processor = FindWarpProcessor(actor);
   if (!processor || !g_originalWarp) {
+    return false;
+  }
+  Matrix where = g_spawn;
+  where[13] += kRescueHeight;
+  g_originalWarp(processor, &where, false, nullptr, 0);
+  g_hasLast = false;
+  return true;
+}
+
+bool IsAtCenter(const Vec3& position) { return std::hypot(position[0], position[2]) < kCreatedAtCenterRadius; }
+
+// El juego crea al jugador en el centro del mapa. true si lo estamos moviendo.
+bool PlaceIfAtCenter(void* actor, const Vec3& now, float dt) {
+  g_sincePlacement += dt;
+  if (!IsAtCenter(now) || IsAtCenter(PositionOf(g_spawn)) || g_placements >= kMaxPlacements) {
+    return false;
+  }
+  if (g_sincePlacement >= kSecondsBetweenPlacements && WarpToSpawn(actor)) {
+    ++g_placements;
+    g_sincePlacement = 0;
+    log::Info("[Jugador] Creado en el centro del mapa ({:.1f}, {:.1f}, {:.1f}); lo llevo a su punto de aparición (intento {})",
+              now[0], now[1], now[2], g_placements);
+  }
+  return true;
+}
+
+void Rescue(void* actor, const Vec3& from) {
+  if (!WarpToSpawn(actor)) {
     log::Warn("[Jugador] Cayó del mapa, pero no encontré cómo devolverlo");
     g_rescues = kMaxRescues;  // No insistimos.
     return;
   }
-  Matrix where = g_spawn;
-  where[13] += kRescueHeight;
   ++g_rescues;
   g_sinceRescue = 0;
-  log::Info("[Jugador] Cayó del mapa en ({:.1f}, {:.1f}, {:.1f}); lo devuelvo a ({:.1f}, {:.1f}, {:.1f}), intento {} de {}",
-            from[0], from[1], from[2], where[12], where[13], where[14], g_rescues, kMaxRescues);
-  g_originalWarp(processor, &where, false, nullptr, 0);
-  g_hasLast = false;
+  log::Info("[Jugador] Cayó del mapa en ({:.1f}, {:.1f}, {:.1f}); lo devuelvo a su punto de aparición, intento {} de {}", from[0],
+            from[1], from[2], g_rescues, kMaxRescues);
 }
 
 }  // namespace
@@ -133,6 +163,8 @@ void OnSpawn(const Matrix& where) {
   g_spawn = where;
   g_hasSpawn = true;
   g_hasLast = false;
+  g_placements = 0;
+  g_sincePlacement = kSecondsBetweenPlacements;  // El primer intento, sin esperar.
   g_rescues = 0;
   g_sinceRescue = 0;
   g_sinceReport = 0;
@@ -167,6 +199,9 @@ void Update(float dt) {
   }
   g_sinceRescue += dt;
   g_sinceReport += dt;
+  if (PlaceIfAtCenter(actor, now, dt)) {
+    return;
+  }
   if (g_hasLast && Distance(now, g_last) > kJumpDistance) {
     log::Info("[Jugador] Salto de ({:.1f}, {:.1f}, {:.1f}) a ({:.1f}, {:.1f}, {:.1f})", g_last[0], g_last[1], g_last[2], now[0],
               now[1], now[2]);

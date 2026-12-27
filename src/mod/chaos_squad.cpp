@@ -2,8 +2,10 @@
 
 #include "core/call_hook.hpp"
 #include "core/log.hpp"
+#include "mod/campaign_guard.hpp"
 #include "mod/mission_world.hpp"
 #include "mod/player_guard.hpp"
+#include "mod/session_exit.hpp"
 
 #include <array>
 #include <string>
@@ -475,6 +477,7 @@ void RiotUpdateDetour(void* manager, float dt) {
   }
   g_originalRiotUpdate(manager, dt);
   player_guard::Update(dt);
+  session_exit::Update(manager);
   const RiotSnapshot now = TakeSnapshot(manager);
   if (!(now == g_lastRiot)) {
     log::Info("[Chaos] Director 0x{:X}: estado {} -> {} | autoridad = {} | listo = {} | zonas activas = {} "
@@ -546,6 +549,8 @@ ChaosSquad::ChaosSquad(const memory::Module& exe, bool enabled, int areaIndex) :
   g_areaIndex = areaIndex;
   mission_world::Init(exe.base, enabled);
   player_guard::Init(exe.base, enabled);
+  campaign_guard::Init(exe.base);
+  session_exit::Init(exe.base, enabled);
   log::Info("[Chaos] Modo Chaos Squad {}", enabled ? "ACTIVADO (chaos_squad = 1)" : "desactivado; solo observo");
 }
 
@@ -584,6 +589,12 @@ void ChaosSquad::Tick() {
     playerWarpHooked_ = InstallHook("teletransporte de guion", exe_.base + player_guard::kWarpRva, player_guard::kWarpExpected,
                                     reinterpret_cast<const void*>(&player_guard::WarpDetour),
                                     reinterpret_cast<void**>(&player_guard::g_originalWarp));
+  }
+  if (!saveHooked_) {
+    saveHooked_ = InstallHook("guardado de misiones", exe_.base + campaign_guard::kSaveMissionsRva,
+                              campaign_guard::kSaveMissionsExpected,
+                              reinterpret_cast<const void*>(&campaign_guard::SaveMissionsDetour),
+                              reinterpret_cast<void**>(&campaign_guard::g_originalSaveMissions));
   }
   if (!missionsHooked_) {
     missionsHooked_ = InstallHook("ciudad completada", exe_.base + mission_world::kWorldStartRva,

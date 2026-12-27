@@ -2,7 +2,7 @@
 
 Mod para intentar devolver el multijugador (Chaos Squad) a Sunset Overdrive en Steam PC.
 
-**Versión 0.47.0: multijugador LAN funcionando entre dos PCs, y primer intento de Chaos Squad** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
+**Versión 0.48.0: multijugador LAN funcionando entre dos PCs, y primer intento de Chaos Squad** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
 (`SunsetOnline.log`), el mod puede usar las funciones de LAN del juego según `lan_role` en el
 `.ini`. En `commandline.txt` hacen falta `-lan` y `-cryptography none` en **todas** las PCs
 (el cifrado de fábrica usaba una clave del servicio en línea, que ya no existe):
@@ -58,7 +58,11 @@ las cabinas que lo hacían en Xbox se quitaron. Con `chaos_squad=1` en `SunsetOn
 en quien hospeda), el mod cambia ese 0 por un 1, siempre que el juego tenga un mundo de
 Chaos Squad. Si no lo tiene, sigue con la campaña y lo apunta en el log (`[Chaos]`).
 
-Estado (0.47): el modo arranca, pero todavía no hemos podido jugar una misión completa.
+Estado (0.48): se juegan misiones, sale la puntuación y la votación de la siguiente (probado con una
+sola PC en la 0.47). Falta probarlo entre dos PCs.
+
+**Salir de Chaos Squad:** mantén pulsados Back + Start en el mando, o Ctrl + F10 en el teclado,
+durante 1.5 segundos. Vuelve al menú principal. Solo funciona en el anfitrión.
 
 Cómo funciona: el "director" (`GameManagerRiotSquad`, paso actual en el byte +0x88) lleva la ronda.
 Para prepararla necesita la lista de zonas activas de la partida. En Xbox la llenaba el
@@ -78,8 +82,12 @@ guarda la ronda al salir. Por eso arrancaba en cada prueba. La 0.46 reinicia las
 (`mission_world.cpp`). Las misiones de campaña se cargan como completadas, sin marcarlas.
 
 Con la 0.46 ya no nos lleva a la base, pero el jugador acaba cerca del centro del mapa (0, 0, 0) y
-cae sin fin. Aún no sabemos qué lo mueve. La 0.47 (`player_guard.cpp`) apunta cada teletransporte,
-ignora los que van al centro exacto y, si el jugador cae, lo devuelve a su punto de aparición.
+cae sin fin. El log de la 0.47 mostró que nadie lo mueve: el juego lo crea ahí y no aplica el punto de
+aparición. La 0.47 (`player_guard.cpp`) lo devolvía después de caer 40 metros; la 0.48 lo hace en
+cuanto aparece.
+
+Los dos modos comparten el archivo de guardado. Para que Chaos Squad no cambie las misiones de la
+campaña, la 0.48 (`campaign_guard.cpp`) guarda su estado al empezar y lo repite en cada guardado.
 
 De la 0.37 a la 0.41 el mod rellenaba la ronda a mano; eso queda solo como plan B.
 

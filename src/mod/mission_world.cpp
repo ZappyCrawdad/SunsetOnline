@@ -2,6 +2,7 @@
 
 #include "core/log.hpp"
 #include "core/memory.hpp"
+#include "mod/campaign_guard.hpp"
 
 #include <algorithm>
 #include <string>
@@ -162,6 +163,7 @@ void ForceFinishedCity(void* manager) {
   }
 
   ResetRiotMissions(manager, missions, count, savedStates);
+  campaign_guard::Capture(manager);
 
   const std::vector<uint32_t> previous = PreviousMissions(manager);
   int forced = 0;
@@ -194,6 +196,7 @@ void Init(uintptr_t exeBase, bool enabled) {
 
 void WorldStartDetour(void* missionManager) {
   const int gameType = reinterpret_cast<int (*)()>(g_exeBase + kGetGameTypeRva)();
+  campaign_guard::Release();  // Cada partida empieza sin foto.
   if (!g_enabled || gameType != kGameTypeChaosSquad) {
     g_originalWorldStart(missionManager);
     return;
