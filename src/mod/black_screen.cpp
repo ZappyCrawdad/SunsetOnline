@@ -42,6 +42,7 @@ constexpr std::array<uint8_t, 10> kShowMissionStartExpected{
 
 // Damos este tiempo a la pantalla de la tarea para abrirse antes de quitar el negro.
 constexpr float kPatienceSeconds = 1.0f;
+constexpr float kChallengePatienceSeconds = 5.0f;
 constexpr float kFadeSeconds = 0.3f;
 
 using ScriptFadeFn = void (*)(void* action, const void* data);
@@ -107,17 +108,20 @@ void ShowMissionStartDetour(void* missionManager, uint32_t mission) {
 }
 
 void OnFrame() {
-  void* fade = reinterpret_cast<void*>(g_exeBase + kFadeRva);
-  // En un desafío el negro es parte de su escena (por ejemplo, antes de la
-  // Defensa Nocturna) y llega a todas las PCs: no lo tocamos.
-  if (g_darkness == Darkness::Waiting && challenge_loading::AnyActive()) {
-    log::Info("[Pantalla] El negro es de un desafío; lo dejo como está");
-    g_darkness = Darkness::None;
+  if (g_darkness != Darkness::Waiting) {
     return;
   }
-  if (g_darkness == Darkness::Waiting && Field<int32_t>(fade, kStepOffset) == kStepStayBlack &&
-      Field<float>(fade, kStepSecondsOffset) >= kPatienceSeconds) {
-    log::Info("[Pantalla] Otro jugador está decidiendo una tarea; quito el negro en esta PC");
+  void* fade = reinterpret_cast<void*>(g_exeBase + kFadeRva);
+  // En un desafío el negro es parte de su escena (por ejemplo, la Defensa
+  // Nocturna funde a negro unos 2 s antes de hacerse de noche): esperamos más.
+  const bool challenge = challenge_loading::AnyActive();
+  const float patience = challenge ? kChallengePatienceSeconds : kPatienceSeconds;
+  if (Field<int32_t>(fade, kStepOffset) == kStepStayBlack && Field<float>(fade, kStepSecondsOffset) >= patience) {
+    if (challenge) {
+      log::Info("[Pantalla] El negro del desafío no se quita solo; lo quito en esta PC");
+    } else {
+      log::Info("[Pantalla] Otro jugador está decidiendo una tarea; quito el negro en esta PC");
+    }
     StartStep(fade, kStepFromBlack, kFromBlackSecondsOffset);
     g_darkness = Darkness::Released;
   }
