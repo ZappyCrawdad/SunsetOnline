@@ -6,6 +6,8 @@
 namespace so::game::flash {
 namespace {
 
+constexpr uint32_t kEndTag = 0;
+constexpr uint32_t kShowFrameTag = 1;
 constexpr uint32_t kSpriteTag = 39;      // Un símbolo con su propia línea de tiempo.
 constexpr uint32_t kDoAbcTag = 82;       // La etiqueta que contiene el código ActionScript 3.
 constexpr uint32_t kLongTagLength = 63;  // "La longitud va aparte, en 4 bytes".
@@ -101,6 +103,25 @@ std::optional<Tag> FindSprite(const Bytes& file, uint16_t id) {
   return FindTag(file, kSpriteTag, [&](size_t begin, uint32_t length) {
     return length >= 2 && Reader(file, begin).Fixed(2) == id;
   });
+}
+
+// Comprueba que las etiquetas del símbolo sigan encadenadas hasta el final. Si a una le
+// sobra o le falta un byte, el juego lee mal todas las siguientes y no dibuja nada.
+bool IsWellFormed(const Bytes& file, const Tag& sprite) {
+  Reader reader(file, sprite.begin);
+  reader.Skip(4);  // Número del símbolo y de fotogramas.
+  uint32_t frames = 0;
+  while (reader.Ok() && reader.Position() < sprite.end) {
+    const uint32_t header = reader.Fixed(2);
+    const uint32_t length = (header & 0x3F) == kLongTagLength ? reader.Fixed(4) : header & 0x3F;
+    const uint32_t type = header >> 6;
+    if (type == kEndTag) {
+      return length == 0 && reader.Position() == sprite.end && frames == Reader(file, sprite.begin + 2).Fixed(2);
+    }
+    frames += type == kShowFrameTag;
+    reader.Skip(length);
+  }
+  return false;
 }
 
 void Write32(Bytes& file, size_t position, uint32_t value) {
@@ -224,7 +245,13 @@ bool ReplaceInSprite(Bytes& file, uint16_t spriteId, std::span<const uint8_t> or
   if (!position) {
     return false;
   }
-  Splice(file, *sprite, sprite->begin + *position, original.size(), Bytes(replacement.begin(), replacement.end()));
+  Bytes patched = file;
+  Splice(patched, *sprite, sprite->begin + *position, original.size(), Bytes(replacement.begin(), replacement.end()));
+  const auto result = FindSprite(patched, spriteId);
+  if (!result || !IsWellFormed(patched, *result)) {
+    return false;
+  }
+  file = std::move(patched);
   return true;
 }
 

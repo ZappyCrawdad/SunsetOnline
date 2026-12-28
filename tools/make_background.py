@@ -9,59 +9,35 @@ Aquí usamos solo el "modo 6": dos colores (con su opacidad) por bloque y 16 mez
 import sys
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image
 
 WIDTH, HEIGHT = 1920, 1080
-SCALE = 2  # Se dibuja al doble y se reduce al final, para que los bordes queden suaves.
-POSTER_HEIGHT = 760
-PAPER_BORDER = 12
-PAPER_COLOR = (236, 230, 216)
-CENTER = (1330, 490)  # Entre la barra de pestañas y la de los botones, a la derecha del texto.
-TILT = 3  # Grados: la misma inclinación que los textos del menú.
+POSTER_WIDTH = 1196  # El póster llena el lado derecho, pegado al borde y a la parte de abajo.
+EDGE_TOP, EDGE_BOTTOM = 742, 824  # Dónde empieza la imagen arriba y abajo: un corte inclinado.
 WEIGHTS = np.array([0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64])
 
 
-def paper_mask(size, margin, seed):
-    """Un papel con los bordes un poco irregulares, como recortado a mano."""
-    width, height = size
-    rng = np.random.default_rng(seed)
-    points = []
-    corners = [(margin, margin), (width - margin, margin), (width - margin, height - margin), (margin, height - margin)]
-    for (x0, y0), (x1, y1) in zip(corners, corners[1:] + corners[:1]):
-        steps = max(abs(x1 - x0), abs(y1 - y0)) // 28
-        for t in np.arange(steps) / steps:
-            points.append((x0 + (x1 - x0) * t + rng.uniform(-3, 3), y0 + (y1 - y0) * t + rng.uniform(-3, 3)))
-    mask = Image.new("L", size, 0)
-    ImageDraw.Draw(mask).polygon(points, fill=255)
-    return mask
+def rough_edge():
+    """Hasta dónde llega el negro en cada renglón: una línea inclinada, rasgada como los trazos del menú."""
+    rng = np.random.default_rng(5)
+    y = np.arange(HEIGHT)
+    edge = EDGE_TOP + (EDGE_BOTTOM - EDGE_TOP) * y / HEIGHT
+    for step, size in ((120, 9), (24, 4), (5, 2)):  # Ondas grandes, medianas y pelusa.
+        knots = np.arange(0, HEIGHT + 2 * step, step)
+        edge += np.interp(y, knots, rng.uniform(-size, size, len(knots)))
+    return edge
 
 
 def compose(path):
-    """El póster pegado a la derecha, inclinado como el resto del menú. Lo demás queda transparente."""
+    """El póster a la derecha, de arriba a abajo. La izquierda queda transparente, para los textos."""
     art = Image.open(path).convert("RGB")
-    width = round(POSTER_HEIGHT * art.width / art.height)
-    art = art.resize((width * SCALE, POSTER_HEIGHT * SCALE), Image.LANCZOS)
-    border = PAPER_BORDER * SCALE
-    size = (art.width + 4 * border, art.height + 4 * border)
-    sheet = Image.new("RGB", size, PAPER_COLOR)
-    sheet.paste(art, (2 * border, 2 * border))
-    mask = paper_mask(size, border, seed=7)
-
-    canvas_size = (WIDTH * SCALE, HEIGHT * SCALE)
-    angle = dict(expand=True, resample=Image.BICUBIC)
-    sheet, mask = sheet.rotate(TILT, fillcolor=PAPER_COLOR, **angle), mask.rotate(TILT, **angle)
-    corner = (CENTER[0] * SCALE - sheet.width // 2, CENTER[1] * SCALE - sheet.height // 2)
-    shadow = Image.new("L", canvas_size, 0)
-    shadow.paste(mask, (corner[0] + 14 * SCALE, corner[1] + 18 * SCALE))
-    shadow = shadow.filter(ImageFilter.GaussianBlur(16 * SCALE)).point(lambda v: round(v * 0.75))
-    canvas = Image.merge("RGBA", (Image.new("L", canvas_size, 0),) * 3 + (shadow,))
-    layer = Image.new("RGBA", canvas_size, (0, 0, 0, 0))
-    layer.paste(sheet, corner)
-    alpha = Image.new("L", canvas_size, 0)
-    alpha.paste(mask, corner)
-    layer.putalpha(alpha)
-    canvas.alpha_composite(layer)
-    return np.asarray(canvas.resize((WIDTH, HEIGHT), Image.LANCZOS), dtype=np.float64)
+    height = round(POSTER_WIDTH * art.height / art.width)
+    art = art.resize((POSTER_WIDTH, height), Image.LANCZOS)
+    canvas = Image.new("RGB", (WIDTH, HEIGHT))
+    canvas.paste(art, (WIDTH - POSTER_WIDTH, HEIGHT - height))
+    alpha = np.clip((np.arange(WIDTH)[None, :] - rough_edge()[:, None]) / 2 + 0.5, 0, 1)
+    pixels = np.asarray(canvas, dtype=np.float64) * (alpha > 0)[:, :, None]
+    return np.dstack([pixels, alpha * 255])
 
 
 def quantize(color):
