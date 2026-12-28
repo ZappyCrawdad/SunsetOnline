@@ -101,6 +101,15 @@ constexpr std::array<uint8_t, 11> kEndExpected{
     0x55, 0x53,                    // push rbp; push rbx
 };
 using EndFn = void (*)(void* tracker, int32_t a, int32_t reason);
+
+// Lo que llama un guion para hacer fallar un desafío (por ejemplo, cuando
+// destruyen la tina). Solo lo vigilamos, para saber en qué PC ocurre.
+constexpr uintptr_t kFailRva = 0x636FC0;  // (desafío, id del desafío)
+constexpr std::array<uint8_t, 7> kFailExpected{
+    0x48, 0x83, 0xEC, 0x28,  // sub rsp, 0x28
+    0x3B, 0x51, 0x64,        // cmp edx, [rcx+0x64]
+};
+using FailFn = void (*)(void* tracker, uint32_t id);
 constexpr uint8_t kEndTopic = 2;  // Mensaje del mod: "el desafío terminó así".
 struct EndRequest {
   uint32_t id = 0;
@@ -116,6 +125,8 @@ bool g_advanceHooked = false;
 AdvanceFn g_originalAdvance = nullptr;
 std::atomic<uint32_t> g_arrived{0};  // Desafío al que otro jugador ya llegó (0 = ninguno).
 bool g_endHooked = false;
+bool g_failHooked = false;
+FailFn g_originalFail = nullptr;
 EndFn g_originalEnd = nullptr;
 std::mutex g_endMutex;
 std::optional<EndRequest> g_endRequest;  // Lo que pidió el invitado (se usa en el hilo del juego).
@@ -295,7 +306,16 @@ void AdvanceDetour(void* tracker) {
   g_originalAdvance(tracker);
 }
 
+void FailDetour(void* tracker, uint32_t id) {
+  log::Info("[Desafío] Un guion hace fallar el desafío {:X} (fase {}, mando: {})", id,
+            Field<int32_t>(tracker, kPhaseOffset), IsInCharge(tracker) ? "sí" : "no");
+  g_originalFail(tracker, id);
+}
+
 void EndDetour(void* tracker, int32_t a, int32_t reason) {
+  log::Info("[Desafío] Terminar el desafío {:X}: a={}, motivo={} (fase {}, mando: {})",
+            Field<uint32_t>(tracker, kChallengeIdOffset), a, reason, Field<int32_t>(tracker, kPhaseOffset),
+            IsInCharge(tracker) ? "sí" : "no");
   if (game::session::IsGuest(g_exeBase) && Field<int32_t>(tracker, kPhaseOffset) == kPhaseRunning &&
       !IsInCharge(tracker)) {
     const EndRequest request{Field<uint32_t>(tracker, kChallengeIdOffset), a, reason};
@@ -359,6 +379,10 @@ void Tick() {
   if (!g_advanceHooked) {
     g_advanceHooked = hook::Install("Desafío", "llegar al inicio del desafío", g_exeBase + kAdvanceToPromptRva,
                                     kAdvanceExpected, &AdvanceDetour, &g_originalAdvance);
+  }
+  if (!g_failHooked) {
+    g_failHooked = hook::Install("Desafío", "fallar el desafío desde un guion", g_exeBase + kFailRva, kFailExpected,
+                                 &FailDetour, &g_originalFail);
   }
   if (!g_endHooked) {
     g_endHooked =
