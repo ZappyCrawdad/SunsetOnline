@@ -12,6 +12,8 @@
 #include <cstddef>
 #include <cstring>
 #include <map>
+#include <optional>
+#include <mutex>
 #include <string>
 #include <format>
 
@@ -87,6 +89,24 @@ constexpr std::array<uint8_t, 11> kAdvanceExpected{
     0x80, 0x79, 0x49, 0x00,                    // cmp byte [rcx+0x49], 0
 };
 constexpr uint8_t kArrivedTopic = 1;  // Mensaje del mod: "llegué al punto de inicio del desafío".
+
+// Terminar un desafío (por ejemplo, perder la Defensa Nocturna porque destruyen
+// la tina). El juego lo decide en la PC de quien lo eligió, pero la función no
+// hace nada si esa PC no manda sobre el desafío. Así que el invitado se lo pide
+// al anfitrión, que es quien manda.
+constexpr uintptr_t kEndRva = 0x636AA0;  // (desafío, a, motivo)
+constexpr std::array<uint8_t, 11> kEndExpected{
+    0x44, 0x89, 0x44, 0x24, 0x18,  // mov [rsp+0x18], r8d
+    0x89, 0x54, 0x24, 0x10,        // mov [rsp+0x10], edx
+    0x55, 0x53,                    // push rbp; push rbx
+};
+using EndFn = void (*)(void* tracker, int32_t a, int32_t reason);
+constexpr uint8_t kEndTopic = 2;  // Mensaje del mod: "el desafío terminó así".
+struct EndRequest {
+  uint32_t id = 0;
+  int32_t a = 0;
+  int32_t reason = 0;
+};
 using DeactivateFn = void (*)(void* ui, float delay, bool force);
 
 uintptr_t g_exeBase = 0;
@@ -95,6 +115,10 @@ UpdateFn g_originalUpdate = nullptr;
 bool g_advanceHooked = false;
 AdvanceFn g_originalAdvance = nullptr;
 std::atomic<uint32_t> g_arrived{0};  // Desafío al que otro jugador ya llegó (0 = ninguno).
+bool g_endHooked = false;
+EndFn g_originalEnd = nullptr;
+std::mutex g_endMutex;
+std::optional<EndRequest> g_endRequest;  // Lo que pidió el invitado (se usa en el hilo del juego).
 
 // Todo esto se usa solo en el hilo del juego.
 // Cada desafío que está en marcha (los demás están en la fase 0 y no nos importan).
@@ -231,6 +255,21 @@ void UpdateDetour(void* tracker, float seconds) {
       reinterpret_cast<void (*)(void*, uint64_t)>(g_exeBase + kSetParticipantsRva)(tracker, current | everyone);
     }
   }
+  // Anfitrión: el invitado nos pidió terminar este desafío.
+  if (phase == kPhaseRunning && IsInCharge(tracker)) {
+    std::optional<EndRequest> request;
+    {
+      std::lock_guard lock(g_endMutex);
+      if (g_endRequest && g_endRequest->id == id) {
+        request.swap(g_endRequest);
+      }
+    }
+    if (request) {
+      log::Info("[Desafío] El otro jugador terminó el desafío {:X} (motivo {}); lo termino aquí también", id,
+                request->reason);
+      g_originalEnd(tracker, request->a, request->reason);
+    }
+  }
   if (phase == kPhaseOver && !w.pushed && now - w.since > kOverPatience && IsInCharge(tracker)) {
     w.pushed = true;
     log::Info("[Desafío] El desafío terminó pero no pasa a los resultados; lo paso yo");
@@ -254,6 +293,25 @@ void AdvanceDetour(void* tracker) {
     steam_tunnel::SendToAll(kArrivedTopic, &id, sizeof(id));
   }
   g_originalAdvance(tracker);
+}
+
+void EndDetour(void* tracker, int32_t a, int32_t reason) {
+  if (game::session::IsGuest(g_exeBase) && Field<int32_t>(tracker, kPhaseOffset) == kPhaseRunning &&
+      !IsInCharge(tracker)) {
+    const EndRequest request{Field<uint32_t>(tracker, kChallengeIdOffset), a, reason};
+    log::Info("[Desafío] El desafío {:X} terminó aquí (motivo {}); se lo pido al anfitrión", request.id, reason);
+    steam_tunnel::SendToAll(kEndTopic, &request, sizeof(request));
+  }
+  g_originalEnd(tracker, a, reason);
+}
+
+void OnEnd(uint64_t, const uint8_t* data, size_t size) {
+  if (size == sizeof(EndRequest)) {
+    EndRequest request;
+    std::memcpy(&request, data, sizeof(request));
+    std::lock_guard lock(g_endMutex);
+    g_endRequest = request;
+  }
 }
 
 void OnArrived(uint64_t, const uint8_t* data, size_t size) {
@@ -290,6 +348,7 @@ void Init(uintptr_t exeBase) {
   g_exeBase = exeBase;
   frame_events::Subscribe(&OnFrame);
   steam_tunnel::OnMessage(kArrivedTopic, &OnArrived);
+  steam_tunnel::OnMessage(kEndTopic, &OnEnd);
 }
 
 void Tick() {
@@ -300,6 +359,10 @@ void Tick() {
   if (!g_advanceHooked) {
     g_advanceHooked = hook::Install("Desafío", "llegar al inicio del desafío", g_exeBase + kAdvanceToPromptRva,
                                     kAdvanceExpected, &AdvanceDetour, &g_originalAdvance);
+  }
+  if (!g_endHooked) {
+    g_endHooked =
+        hook::Install("Desafío", "terminar el desafío", g_exeBase + kEndRva, kEndExpected, &EndDetour, &g_originalEnd);
   }
 }
 
