@@ -147,8 +147,11 @@ void UpdateDetour(void* tracker, float seconds) {
   const bool otherArrived = g_arrived.load() == id;
   if (phase == kPhaseTravel && !w.pushed && (otherArrived || now - w.since > kTravelPatience) && IsInCharge(tracker)) {
     w.pushed = true;
-    log::Info(otherArrived ? "[Desafío] El otro jugador ya llegó al punto de inicio; paso a \"Aceptar / Rechazar\""
-                           : "[Desafío] El desafío sigue esperando a que el jugador llegue; paso a \"Aceptar / Rechazar\"");
+    if (otherArrived) {
+      log::Info("[Desafío] El otro jugador ya llegó al punto de inicio; paso a \"Aceptar / Rechazar\"");
+    } else {
+      log::Info("[Desafío] El desafío sigue esperando a que el jugador llegue; paso a \"Aceptar / Rechazar\"");
+    }
     reinterpret_cast<AdvanceFn>(g_exeBase + kAdvanceToPromptRva)(tracker);
   }
   if (phase != kPhaseTravel && otherArrived) {
