@@ -11,6 +11,7 @@
 #include "core/instance.hpp"
 #include "mod/black_screen.hpp"
 #include "mod/challenge_loading.hpp"
+#include "mod/cinematic_watch.hpp"
 #include "mod/frame_events.hpp"
 #include "mod/chaos_squad.hpp"
 #include "mod/code_gate.hpp"
@@ -225,6 +226,7 @@ DWORD WINAPI ModMain(LPVOID self) {
   so::frame_events::Init(exe->base);
   so::black_screen::Init(exe->base);
   so::challenge_loading::Init(exe->base);
+  so::cinematic_watch::Init(exe->base);
   so::guest_exit::Init(exe->base);
 
   // Arreglos de errores del juego en red: siempre activos, solo tocan código conocido.
@@ -281,6 +283,7 @@ DWORD WINAPI ModMain(LPVOID self) {
       chaos.Tick();
       so::black_screen::Tick();
       so::challenge_loading::Tick();
+      so::cinematic_watch::Tick();
       so::frame_events::Tick();
       so::guest_exit::Tick();
     }
