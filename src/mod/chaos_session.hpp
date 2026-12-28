@@ -19,4 +19,11 @@ bool TakeRequest();
 void SetActive(bool active);
 bool Active();
 
+// Cambiar de modo desde la pausa: el juego sale al menú principal y ahí el mod
+// empieza el modo pedido.
+enum class Mode { None, Campaign, ChaosSquad };
+void RequestSwitch(Mode mode);
+bool SwitchPending();
+Mode TakeSwitch();  // Devuelve lo pedido y lo borra.
+
 }  // namespace so::chaos_session

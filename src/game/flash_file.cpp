@@ -105,6 +105,15 @@ void Splice(Bytes& file, const CodeTag& code, size_t position, size_t oldSize, c
   Write32(file, kFileLengthOffset, static_cast<uint32_t>(file.size()));
 }
 
+// Dónde está `piece`, si aparece una sola vez.
+std::optional<size_t> FindOnce(std::span<const uint8_t> bytes, std::span<const uint8_t> piece) {
+  const auto found = std::ranges::search(bytes, piece);
+  if (found.empty() || !std::ranges::search(found.end(), bytes.end(), piece.begin(), piece.end()).empty()) {
+    return std::nullopt;
+  }
+  return static_cast<size_t>(found.begin() - bytes.begin());
+}
+
 }  // namespace
 
 void AppendNumber(Bytes& out, uint32_t value) {
@@ -158,29 +167,45 @@ std::optional<uint32_t> AddStrings(Bytes& file, std::span<const std::string_view
 }
 
 bool ReplaceMethodStart(Bytes& file, std::span<const uint8_t> original, std::span<const uint8_t> replacement) {
+  return ReplaceInMethod(file, original, original, replacement);
+}
+
+bool ReplaceInMethod(Bytes& file, std::span<const uint8_t> start, std::span<const uint8_t> original,
+                     std::span<const uint8_t> replacement) {
   const auto code = FindCode(file);
-  const auto found = std::ranges::search(file, original);
-  if (!code || found.empty() || !std::ranges::search(found.end(), file.end(), original.begin(), original.end()).empty()) {
-    return false;
-  }
-  const auto start = static_cast<size_t>(found.begin() - file.begin());
+  const auto method = code ? FindOnce(file, start) : std::nullopt;
   // Justo antes del código está su longitud. Su último byte es menor que 0x80 y los anteriores no.
-  if (start <= code->begin || start + original.size() > code->end || file[start - 1] >= 0x80) {
+  if (!method || *method <= code->begin || *method + start.size() > code->end || file[*method - 1] >= 0x80) {
     return false;
   }
-  size_t lengthPosition = start - 1;
+  size_t lengthPosition = *method - 1;
   while (lengthPosition > code->begin && file[lengthPosition - 1] >= 0x80) {
     --lengthPosition;
   }
   const uint32_t length = Reader(file, lengthPosition).Number();
-  if (length < original.size() || length > code->end - start) {
+  if (length > code->end - *method) {
+    return false;
+  }
+  const std::span<const uint8_t> body(file.data() + *method, length);
+  const auto piece = FindOnce(body, original);
+  if (!piece) {
     return false;
   }
 
   Bytes bytes;
   AppendNumber(bytes, static_cast<uint32_t>(length - original.size() + replacement.size()));
+  bytes.insert(bytes.end(), body.begin(), body.begin() + static_cast<std::ptrdiff_t>(*piece));
   bytes.insert(bytes.end(), replacement.begin(), replacement.end());
-  Splice(file, *code, lengthPosition, start - lengthPosition + original.size(), bytes);
+  Splice(file, *code, lengthPosition, *method - lengthPosition + *piece + original.size(), bytes);
+  return true;
+}
+
+bool ReplaceBytes(Bytes& file, std::span<const uint8_t> original, std::span<const uint8_t> replacement) {
+  const auto position = FindOnce(file, original);
+  if (!position || original.size() != replacement.size()) {
+    return false;
+  }
+  std::ranges::copy(replacement, file.begin() + static_cast<std::ptrdiff_t>(*position));
   return true;
 }
 

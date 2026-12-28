@@ -23,6 +23,7 @@ static_assert(CommandHash("startCampaign") == 0x669B2AF3);  // Comprobado en Sun
 // Un valor de Flash (GFx::Value).
 struct Value {
   static constexpr uint32_t kTypeMask = 0x8F;
+  static constexpr uint32_t kInt = 3;
   static constexpr uint32_t kString = 6;
   static constexpr uint32_t kManaged = 0x40;  // El texto lo administra Flash: hay un puntero más.
 
@@ -34,6 +35,7 @@ struct Value {
     const char* text = nullptr;
     const char* const* managedText;
     double number;
+    int32_t integer;
   };
   uint64_t unknown2 = 0;
 

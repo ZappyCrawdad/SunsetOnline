@@ -11,3 +11,4 @@ out/
 *.obj
 assets_archive/
 commandline.txt
+*.bc7

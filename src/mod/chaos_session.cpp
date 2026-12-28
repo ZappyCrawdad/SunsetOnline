@@ -8,6 +8,7 @@ namespace {
 std::atomic<bool> g_enabled{false};
 std::atomic<bool> g_requested{false};
 std::atomic<bool> g_active{false};
+std::atomic<Mode> g_switch{Mode::None};
 
 }  // namespace
 
@@ -20,5 +21,9 @@ bool TakeRequest() { return g_requested.exchange(false); }
 
 void SetActive(bool active) { g_active = active; }
 bool Active() { return g_active; }
+
+void RequestSwitch(Mode mode) { g_switch = mode; }
+bool SwitchPending() { return g_switch != Mode::None; }
+Mode TakeSwitch() { return g_switch.exchange(Mode::None); }
 
 }  // namespace so::chaos_session

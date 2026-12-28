@@ -14,6 +14,7 @@
 #include "mod/cinematic_watch.hpp"
 #include "mod/frame_events.hpp"
 #include "mod/chaos_squad.hpp"
+#include "mod/chaos_tab.hpp"
 #include "mod/code_gate.hpp"
 #include "mod/game_fixes.hpp"
 #include "mod/guest_exit.hpp"
@@ -21,6 +22,7 @@
 #include "mod/lan_experiment.hpp"
 #include "mod/lan_host.hpp"
 #include "mod/steam_lobby.hpp"
+#include "mod/menu_files.hpp"
 #include "mod/mission_watcher.hpp"
 #include "mod/net_watcher.hpp"
 #include "mod/ui_watcher.hpp"
@@ -155,6 +157,25 @@ class DebugFrontendForcer {
   bool done_ = false;
 };
 
+// El juego ya no tiene ningún modo activo aunque antes sí: se está cerrando.
+// Steam y el juego van liberando su memoria, y seguir trabajando con ella
+// acababa en un cierre con error.
+class ShutdownDetector {
+ public:
+  explicit ShutdownDetector(const so::memory::Module& exe)
+      : currentMode_(exe.base + so::game::kModeControlRva + so::game::kCurrentModeOffset) {}
+
+  bool Closing() {
+    const bool active = so::memory::SafeRead<uintptr_t>(currentMode_).value_or(0) != 0;
+    wasActive_ = wasActive_ || active;
+    return wasActive_ && !active;
+  }
+
+ private:
+  uintptr_t currentMode_;
+  bool wasActive_ = false;
+};
+
 DWORD WINAPI ModMain(LPVOID self) {
   const auto dir = ModuleDirectory(static_cast<HMODULE>(self));
   const int instance = so::instance::Number();
@@ -234,7 +255,9 @@ DWORD WINAPI ModMain(LPVOID self) {
 
   // Siempre lo instalamos: con chaos_squad = 0 solo apunta qué tipo de
   // partida empieza el juego.
+  so::menu_files::Init(exe->base);
   so::ChaosSquad chaos(*exe, cfg.chaosSquad, cfg.chaosArea);
+  so::chaos_tab::Init(exe->base, dir);
 
   std::optional<so::LanExperiment> lan;
   std::optional<so::LanHost> lanHost;
@@ -263,9 +286,13 @@ DWORD WINAPI ModMain(LPVOID self) {
     }
   }).detach();
 
+  ShutdownDetector shutdown(*exe);
   for (;;) {
     Sleep(static_cast<DWORD>(cfg.watchIntervalMs));
     ++heartbeat;
+    if (shutdown.Closing()) {
+      continue;
+    }
     if (spyRetriesLeft > 0) {
       --spyRetriesLeft;
       if (const int hooked = so::winsock_spy::Install(*exe, "Sunset.exe"); hooked > 0) {
@@ -281,6 +308,8 @@ DWORD WINAPI ModMain(LPVOID self) {
     if (codeReady) {
       fixes.Tick();
       chaos.Tick();
+      so::chaos_tab::Tick();
+      so::menu_files::Tick();
       so::black_screen::Tick();
       so::challenge_loading::Tick();
       so::cinematic_watch::Tick();

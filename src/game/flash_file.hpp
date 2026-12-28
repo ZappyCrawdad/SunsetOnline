@@ -29,4 +29,14 @@ std::optional<uint32_t> AddStrings(Bytes& file, std::span<const std::string_view
 // empieza su código y aparecer una sola vez. `replacement` puede medir distinto.
 bool ReplaceMethodStart(Bytes& file, std::span<const uint8_t> original, std::span<const uint8_t> replacement);
 
+// Cambia un trozo de una función. `start` son los primeros bytes de su código (una
+// sola función del archivo debe empezar así) y `original` el trozo, que debe
+// aparecer una sola vez en ella. Si `replacement` mide distinto, no puede haber
+// saltos del código que pasen por encima del trozo.
+bool ReplaceInMethod(Bytes& file, std::span<const uint8_t> start, std::span<const uint8_t> original,
+                     std::span<const uint8_t> replacement);
+
+// Cambia unos bytes por otros de la misma longitud. Deben aparecer una sola vez.
+bool ReplaceBytes(Bytes& file, std::span<const uint8_t> original, std::span<const uint8_t> replacement);
+
 }  // namespace so::game::flash

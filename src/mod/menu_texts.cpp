@@ -20,16 +20,24 @@ constexpr std::array<uint8_t, 15> kLocalizeExpected{
 };
 using LocalizeFn = const char* (*)(void* table, const char* key);
 
+enum class When { InCampaign, InChaosSquad };
+
 struct Replacement {
+  When when;
   std::string_view key;
   const char* spanish;
   const char* english;  // Para cualquier otro idioma.
 };
 constexpr std::array kReplacements{
-    Replacement{"TITLE_EXIT_TO_MAIN_MENU", "SALIR DE PELOTÓN CAOS", "LEAVE CHAOS SQUAD"},
-    Replacement{"ALERT_EXIT_TO_MAIN_MENU_TITLE", "SALIR DE PELOTÓN CAOS", "LEAVE CHAOS SQUAD"},
-    Replacement{"ALERT_EXIT_TO_MAIN_MENU_DESCRIPTION", "¿Quieres terminar esta partida de Pelotón Caos y volver al menú principal?",
+    Replacement{When::InChaosSquad, "TITLE_EXIT_TO_MAIN_MENU", "SALIR DE PELOTÓN CAOS", "LEAVE CHAOS SQUAD"},
+    Replacement{When::InChaosSquad, "ALERT_EXIT_TO_MAIN_MENU_TITLE", "SALIR DE PELOTÓN CAOS", "LEAVE CHAOS SQUAD"},
+    Replacement{When::InChaosSquad, "ALERT_EXIT_TO_MAIN_MENU_DESCRIPTION", "¿Quieres terminar esta partida de Pelotón Caos y volver al menú principal?",
                 "End this Chaos Squad match and return to the main menu?"},
+    // El aviso de la pestaña "Pelotón Caos": el juego solo traía el de volver a la campaña.
+    Replacement{When::InCampaign, "CS_RESULTS_RETURNTOCAMPAIGN", "JUGAR PELOTÓN CAOS", "PLAY CHAOS SQUAD"},
+    Replacement{When::InCampaign, "CS_RETURNTOCAMPAIGN_TEXT",
+                "¿Quieres salir de la campaña y empezar una partida de Pelotón Caos?",
+                "Leave the campaign and start a Chaos Squad match?"},
 };
 // Con este texto del juego sabemos si está en español.
 constexpr const char* kLanguageProbeKey = "TITLE_EXIT_TO_MAIN_MENU";
@@ -45,9 +53,10 @@ bool GameIsInSpanish(void* table) {
 }
 
 const char* LocalizeDetour(void* table, const char* key) {
-  if (key && chaos_session::Active()) {
+  if (key) {
+    const When now = chaos_session::Active() ? When::InChaosSquad : When::InCampaign;
     for (const Replacement& replacement : kReplacements) {
-      if (replacement.key == key) {
+      if (replacement.when == now && replacement.key == key) {
         return GameIsInSpanish(table) ? replacement.spanish : replacement.english;
       }
     }
