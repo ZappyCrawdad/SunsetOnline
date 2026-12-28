@@ -306,6 +306,33 @@ std::vector<uint8_t> BuildAnimModelFix(uintptr_t address) {
   return InstallCave(address, kAnimModelExpected.size(), cave);
 }
 
+// 11) Al terminar un desafío y volver a la base, el invitado se cerraba al
+// pedir un objeto nuevo a una lista de objetos libres (Sunset.exe+0x1817341):
+// la lista estaba dañada (un valor que no es una dirección, 0x8000000080000000).
+// Arreglo: si el primero de la lista no parece una dirección válida, vaciamos
+// la lista y seguimos por el camino que el juego ya usa cuando está vacía.
+constexpr uint32_t kFreeListRva = 0x181731F;
+constexpr uint32_t kFreeListPopRva = 0x1817341;
+constexpr uint32_t kFreeListEmptyRva = 0x1817324;
+constexpr std::array<uint8_t, 5> kFreeListExpected{
+    0x48, 0x85, 0xDB,  // test rbx, rbx   (rbx = primero de la lista, r10 = la lista)
+    0x75, 0x1D,        // jnz +0x1D       (hay uno: sacarlo)
+};
+
+std::vector<uint8_t> BuildFreeListFix(uintptr_t address) {
+  const uintptr_t base = address - kFreeListRva;
+  std::vector<uint8_t> cave{0x48, 0x85, 0xDB,         // test rbx, rbx
+                            0x74, 0x24,               // jz al "lista vacía"
+                            0x48, 0x89, 0xD8,         // mov rax, rbx
+                            0x48, 0xC1, 0xE8, 0x2F,   // shr rax, 47 (las direcciones de Windows caben en 47 bits)
+                            0x75, 0x0E};              // jnz al "dañada"
+  AppendAbsoluteJump(cave, base + kFreeListPopRva);  // Bien: seguir normal.
+  cave.insert(cave.end(), {0x49, 0xC7, 0x82, 0x98, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,  // mov qword [r10+0x898], 0
+                           0x31, 0xDB});                                                    // xor ebx, ebx
+  AppendAbsoluteJump(cave, base + kFreeListEmptyRva);  // Lista vacía.
+  return InstallCave(address, kFreeListExpected.size(), cave);
+}
+
 const std::array kFixes{
     Fix{"enviar solo los trozos de misión que caben en el mensaje (+0x124CB4B)", kChunkIndexRva,
         kChunkIndexExpected, &BuildChunkIndexFix},
@@ -327,6 +354,8 @@ const std::array kFixes{
         &BuildUiForwardFix},
     Fix{"no cerrar si el modelo de un personaje aún no cargó (+0x1806841)", kAnimModelRva, kAnimModelExpected,
         &BuildAnimModelFix},
+    Fix{"no usar una lista de objetos libres dañada al volver de un desafío (+0x1817341)", kFreeListRva,
+        kFreeListExpected, &BuildFreeListFix},
 };
 
 constexpr int kCryptoCheckTicks = 20;  // Unos 10 s.
