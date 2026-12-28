@@ -12,6 +12,8 @@
 #include <cstddef>
 #include <cstring>
 #include <map>
+#include <string>
+#include <format>
 
 namespace so::challenge_loading {
 namespace {
@@ -51,6 +53,7 @@ constexpr uintptr_t kNetWriteFieldRva = 0x18551F0;  // (mensaje, campo, &valor, 
 constexpr uintptr_t kNetWriteEndRva = 0x1855070;    // (mensaje)
 constexpr size_t kNetObjectIdOffset = 0x14;
 constexpr size_t kNetMessageSize = 0x240;
+constexpr size_t kDumpSize = 0x140;
 constexpr auto kGuestArrivalDelay = 500ms;  // Lo que tarda el fundido tras el teletransporte.  // Cuando el anfitrión elige, tarda unos 7 s.
 
 // --- Pantallas del juego (objetos que siempre existen) ---------------------------
@@ -129,6 +132,22 @@ void SetSharedPhase(void* tracker, int32_t phase) {
   end(message);
 }
 
+// Para comparar un desafío elegido por el anfitrión con uno elegido por otro
+// jugador: apuntamos sus primeros bytes en cada cambio de fase.
+void DumpTracker(void* tracker) {
+  const auto* bytes = static_cast<const uint8_t*>(tracker);
+  for (size_t row = 0; row < kDumpSize; row += 32) {
+    std::string line;
+    for (size_t i = row; i < row + 32; ++i) {
+      line += std::format("{:02X}", bytes[i]);
+      if (i % 8 == 7) {
+        line += ' ';
+      }
+    }
+    log::Info("[Desafío]   +{:03X}: {}", row, line);
+  }
+}
+
 // ¿Esta PC manda sobre el desafío? (función virtual del propio desafío)
 bool IsInCharge(void* tracker) {
   void** functions = Field<void**>(tracker, 0);
@@ -156,6 +175,7 @@ void UpdateDetour(void* tracker, float seconds) {
     w.phase = phase;
     w.since = now;
     w.pushed = false;
+    DumpTracker(tracker);
   }
 
   // Invitado: la ventana "Aceptar / Rechazar" salió en otra PC.
