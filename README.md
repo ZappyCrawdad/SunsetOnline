@@ -60,6 +60,9 @@ En las dos PCs, en tu copia de pruebas:
 3. Invita con **Ctrl + F10** (abre "Invitar amigos" de Steam) o en la lista de amigos de Steam (Shift + Tab): clic derecho en el amigo y "Invitar a jugar".
 4. El invitado acepta la invitación, entra a su partida con "Continuar" y se une solo, unos segundos después.
 
+Para alguien que instala el mod por primera vez, `tools/make_guest_package.sh` arma un `.zip` con los
+archivos, los ajustes de invitado y las instrucciones. Todos deben usar la misma versión.
+
 Cómo funciona (`steam_lobby.cpp` y `steam_tunnel.cpp`): el juego solo sabe jugar en red local. El mod le da
 a cada jugador de la sala una IP inventada (10.77.x.y) y manda por Steam todo lo que el juego le envía,
 así que no hace falta abrir puertos ni estar en la misma red.

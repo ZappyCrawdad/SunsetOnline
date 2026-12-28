@@ -1,0 +1,58 @@
+SunsetOnline @VERSION@ - paquete para el invitado
+=================================================
+
+Mod no oficial para jugar Sunset Overdrive (Steam, PC) en grupo.
+Necesitas tu propia copia del juego en Steam. El anfitrión debe tener esta
+misma versión del mod (@VERSION@) y ser tu amigo en Steam.
+
+
+ANTES DE EMPEZAR
+----------------
+1. Comprueba que los archivos no cambiaron. Abre PowerShell en esta carpeta y
+   escribe:
+       Get-FileHash *.dll, *.ini
+   Los códigos deben ser iguales a los de SHA256SUMS.txt. Pide al anfitrión que
+   te diga los suyos por otro medio para comparar.
+2. Guarda una copia de tu partida. Está en esta carpeta (pégala en la barra del
+   Explorador):
+       %LOCALAPPDATA%\Sunset\Saves
+3. No desactives tu antivirus. Si avisa de algo, detente y dile al anfitrión.
+
+
+INSTALAR
+--------
+1. En Steam: clic derecho en Sunset Overdrive > Administrar > Ver archivos
+   locales. Se abre la carpeta donde está Sunset.exe.
+2. Haz una copia de commandline.txt y llámala commandline.original.txt.
+3. Abre commandline.txt con el Bloc de notas. Al final de la línea que ya
+   existe, agrega un espacio y este texto (no borres nada, todo en una línea):
+       -riot_squad -lan -cryptography none
+4. Copia a esa carpeta estos tres archivos:
+       XInput9_1_0.dll
+       SunsetOnline.dll
+       SunsetOnline.ini
+   Si ya hay alguno con el mismo nombre, guarda antes una copia del original.
+
+
+UNIRTE A LA PARTIDA
+-------------------
+1. El anfitrión abre el juego, entra a su partida y te invita desde Steam.
+2. Abre tu juego normalmente desde Steam.
+3. Acepta la invitación.
+4. Entra con "Continuar". Unos segundos después el juego vuelve un momento al
+   menú y se une solo a la partida del anfitrión.
+Si Windows pregunta por el firewall, permite solo redes privadas.
+
+
+SI ALGO FALLA
+-------------
+Cierra el juego y manda al anfitrión el archivo SunsetOnline.log, que está junto
+a Sunset.exe. Hazlo antes de volver a abrir el juego, porque se reemplaza.
+El registro puede incluir direcciones IP y tu nombre de Steam: mándalo solo a
+alguien de confianza.
+
+
+DESINSTALAR
+-----------
+Borra los tres archivos (o regresa los originales si guardaste alguno) y vuelve
+a poner tu commandline.txt original.
