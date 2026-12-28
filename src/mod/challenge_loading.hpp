@@ -15,4 +15,7 @@ namespace so::challenge_loading {
 void Init(uintptr_t exeBase);
 void Tick();
 
+// ¿Hay un desafío en marcha (cargando, esperando o jugándose)? Solo desde el hilo del juego.
+bool AnyActive();
+
 }  // namespace so::challenge_loading

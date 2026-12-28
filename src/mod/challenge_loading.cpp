@@ -37,7 +37,7 @@ constexpr size_t kInChargeSlot = 0x30 / 8;
 // Lo que hace el juego cuando el jugador llegó al punto de inicio: pasar a la fase 5.
 constexpr uintptr_t kAdvanceToPromptRva = 0x63A000;
 constexpr auto kTravelPatience = 10s;
-constexpr auto kGuestArrivalDelay = 2s;  // Lo que tarda el fundido tras el teletransporte.  // Cuando el anfitrión elige, tarda unos 7 s.
+constexpr auto kGuestArrivalDelay = 500ms;  // Lo que tarda el fundido tras el teletransporte.  // Cuando el anfitrión elige, tarda unos 7 s.
 
 // --- Pantallas del juego (objetos que siempre existen) ---------------------------
 constexpr uintptr_t kPromptUiRva = 0x3C19D50;  // La ventana "Aceptar / Rechazar".
@@ -211,6 +211,8 @@ void OnFrame() {
 }
 
 }  // namespace
+
+bool AnyActive() { return !g_watched.empty(); }
 
 void Init(uintptr_t exeBase) {
   g_exeBase = exeBase;

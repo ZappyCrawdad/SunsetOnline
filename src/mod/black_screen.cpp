@@ -3,6 +3,7 @@
 #include "core/hook_installer.hpp"
 #include "core/log.hpp"
 #include "game/session.hpp"
+#include "mod/challenge_loading.hpp"
 #include "mod/frame_events.hpp"
 
 #include <array>
@@ -107,6 +108,13 @@ void ShowMissionStartDetour(void* missionManager, uint32_t mission) {
 
 void OnFrame() {
   void* fade = reinterpret_cast<void*>(g_exeBase + kFadeRva);
+  // En un desafío el negro es parte de su escena (por ejemplo, antes de la
+  // Defensa Nocturna) y llega a todas las PCs: no lo tocamos.
+  if (g_darkness == Darkness::Waiting && challenge_loading::AnyActive()) {
+    log::Info("[Pantalla] El negro es de un desafío; lo dejo como está");
+    g_darkness = Darkness::None;
+    return;
+  }
   if (g_darkness == Darkness::Waiting && Field<int32_t>(fade, kStepOffset) == kStepStayBlack &&
       Field<float>(fade, kStepSecondsOffset) >= kPatienceSeconds) {
     log::Info("[Pantalla] Otro jugador está decidiendo una tarea; quito el negro en esta PC");
