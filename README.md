@@ -24,6 +24,8 @@ Si el juego se congela, `src/mod/hang_watcher.cpp` escribe en el log dónde est�
 Si abres dos copias del juego en el mismo PC, la segunda usa `lan_role_2` y escribe
 `SunsetOnline_2.log`.
 
+<p align="center"><img src="docs/img/separador.webp" alt="" width="100%"></p>
+
 ## Cómo funciona
 
 ```
@@ -41,6 +43,8 @@ Sunset.exe ──carga──> XInput9_1_0.dll (nuestro cargador) ──carga─�
 
 El exe viene cifrado y se descifra al abrirse. Desde la 0.55, `code_gate.cpp` espera a que termine
 antes de instalar los desvíos: la 0.54 los ponía a medias y en una PC el juego no llegó a abrir.
+
+<p align="center"><img src="docs/img/separador.webp" alt="" width="100%"></p>
 
 ## Jugar por LAN (dos PCs en la misma red)
 
@@ -67,6 +71,8 @@ Cómo funciona (`steam_lobby.cpp` y `steam_tunnel.cpp`): el juego solo sabe juga
 a cada jugador de la sala una IP inventada (10.77.x.y) y manda por Steam todo lo que el juego le envía,
 así que no hace falta abrir puertos ni estar en la misma red.
 
+<p align="center"><img src="docs/img/separador.webp" alt="" width="100%"></p>
+
 ## Campaña en grupo (en pruebas)
 
 Oficialmente la campaña era de un solo jugador: en Xbox el cooperativo era solo Chaos Squad, que se
@@ -92,6 +98,8 @@ Al abrir un desafío, todas las PCs ponen la pantalla de carga, y se quita al ab
 - Al perder una Defensa Nocturna empezada desde la PC del invitado, los resultados
   salen hasta que se acaba el tiempo, no en el momento de la derrota. Si la empieza
   el anfitrión, funciona bien.
+
+<p align="center"><img src="docs/img/separador.webp" alt="" width="100%"></p>
 
 ## Chaos Squad (experimental, 0.35)
 
@@ -144,7 +152,13 @@ campaña, la 0.48 (`campaign_guard.cpp`) guarda su estado al empezar y lo repite
 
 De la 0.37 a la 0.41 el mod rellenaba la ronda a mano; eso queda solo como plan B.
 
-La tabla de puntuación que sale en la pausa se cierra con B en el control; con teclado aún no.
+La tabla de puntuación se cierra con B en el control y, desde la 0.80, con Esc (`riot_menu_patch.cpp`; falta probarlo).
+
+**Pestaña "Pelotón Caos" en la pausa (0.80, falta probarla):** la pantalla de Xbox seguía en el juego, sin la pestaña que la
+abre. `chaos_tab.cpp` la devuelve y sirve para pasar de la campaña a Pelotón Caos y al revés. Su imagen de fondo es
+opcional: `chaos_squad_fondo.bc7`, junto al mod, creada con `tools/make_background.py`.
+
+<p align="center"><img src="docs/img/separador.webp" alt="" width="100%"></p>
 
 ## Instalar (en tu copia de pruebas, nunca en la de Steam)
 
@@ -154,6 +168,8 @@ La tabla de puntuación que sale en la pausa se cierra con B en el control; con 
 3. Mira `SunsetOnline.log` en esa misma carpeta.
 
 **Desinstalar:** borra esos 3 archivos (y `SunsetOnline.log`). El juego queda como estaba.
+
+<p align="center"><img src="docs/img/separador.webp" alt="" width="100%"></p>
 
 ## Compilar tú mismo
 
@@ -167,6 +183,8 @@ Por línea de comandos:
 cmake -S . -B build
 cmake --build build --config Release
 ```
+
+<p align="center"><img src="docs/img/separador.webp" alt="" width="100%"></p>
 
 ## Reglas del proyecto
 
