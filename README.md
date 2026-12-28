@@ -24,7 +24,7 @@ Si el juego se congela, `src/mod/hang_watcher.cpp` escribe en el log dónde est�
 Si abres dos copias del juego en el mismo PC, la segunda usa `lan_role_2` y escribe
 `SunsetOnline_2.log`.
 
-<p align="center"><img src="docs/img/separador.webp" alt="" width="100%"></p>
+<p align="center"><img src="docs/img/separador_principal.webp" alt="" width="100%"></p>
 
 ## Cómo funciona
 
