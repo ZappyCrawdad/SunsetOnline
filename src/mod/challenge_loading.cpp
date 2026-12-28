@@ -8,6 +8,7 @@
 #include <array>
 #include <chrono>
 #include <cstddef>
+#include <map>
 
 namespace so::challenge_loading {
 namespace {
@@ -27,6 +28,12 @@ constexpr std::array<uint8_t, 12> kUpdateExpected{
 constexpr size_t kPhaseOffset = 0x70;
 constexpr size_t kHoldsLoadScreenOffset = 0x118;  // > 0: este desafío tiene puesta la pantalla de carga.
 constexpr int32_t kPhasePrompt = 5;               // Ya cargó y espera "Aceptar / Rechazar".
+constexpr int32_t kPhaseTravel = 4;               // Los jugadores van al punto de inicio.
+constexpr size_t kChallengeIdOffset = 0x64;
+constexpr size_t kInChargeSlot = 0x30 / 8;
+// Lo que hace el juego cuando el jugador llegó al punto de inicio: pasar a la fase 5.
+constexpr uintptr_t kAdvanceToPromptRva = 0x63A000;
+constexpr auto kTravelPatience = 10s;  // Cuando el anfitrión elige, tarda unos 7 s.
 
 // --- Pantallas del juego (objetos que siempre existen) ---------------------------
 constexpr uintptr_t kPromptUiRva = 0x3C19D50;  // La ventana "Aceptar / Rechazar".
@@ -42,6 +49,7 @@ constexpr auto kPromptPatience = 1s;   // Tiempo para que la ventana se abra en 
 constexpr auto kMissingPatience = 3s;  // Sin noticias del desafío: lo quitaron al cancelar.
 
 using UpdateFn = void (*)(void* tracker, float seconds);
+using AdvanceFn = void (*)(void* tracker);
 using DeactivateFn = void (*)(void* ui, float delay, bool force);
 
 uintptr_t g_exeBase = 0;
@@ -49,9 +57,13 @@ bool g_hooked = false;
 UpdateFn g_originalUpdate = nullptr;
 
 // Todo esto se usa solo en el hilo del juego.
-void* g_tracker = nullptr;  // Solo para reconocerlo: puede dejar de existir.
-int32_t g_phase = -1;
-Clock::time_point g_phaseSince{};
+// Cada desafío que está en marcha (los demás están en la fase 0 y no nos importan).
+struct Watched {
+  int32_t phase = -1;
+  Clock::time_point since{};
+  bool pushed = false;  // Ya lo pasamos a "Aceptar / Rechazar" nosotros.
+};
+std::map<void*, Watched> g_watched;  // El puntero solo sirve para reconocerlo.
 Clock::time_point g_lastUpdate{};
 bool g_holding = false;
 int32_t g_loggedType = 0;
@@ -78,34 +90,54 @@ void CloseLoadScreen() {
   reinterpret_cast<DeactivateFn>(functions[kDeactivateSlot])(LoadUi(), 0.0F, false);
 }
 
+// ¿Esta PC manda sobre el desafío? (función virtual del propio desafío)
+bool IsInCharge(void* tracker) {
+  void** functions = Field<void**>(tracker, 0);
+  return reinterpret_cast<bool (*)(void*)>(functions[kInChargeSlot])(tracker);
+}
+
 void UpdateDetour(void* tracker, float seconds) {
   g_originalUpdate(tracker, seconds);
 
-  // La ciudad tiene muchos desafíos a la vez: solo nos importa el que pone la
-  // pantalla de carga, y lo seguimos hasta que termine.
+  const int32_t phase = Field<int32_t>(tracker, kPhaseOffset);
   auto& holds = Field<int32_t>(tracker, kHoldsLoadScreenOffset);
-  if (holds > 0 && tracker != g_tracker) {
-    g_tracker = tracker;
-    g_phase = -1;
+  auto found = g_watched.find(tracker);
+  if (found == g_watched.end()) {
+    if (phase == 0 && holds <= 0) {
+      return;
+    }
+    found = g_watched.emplace(tracker, Watched{}).first;
   }
-  if (tracker != g_tracker) {
-    return;
-  }
+  Watched& w = found->second;
   const auto now = Clock::now();
   g_lastUpdate = now;
   g_holding = holds > 0;
-  const int32_t phase = Field<int32_t>(tracker, kPhaseOffset);
-  if (phase != g_phase) {
-    log::Info("[Desafío] Fase {} -> {}", g_phase, phase);
-    g_phase = phase;
-    g_phaseSince = now;
+  if (phase != w.phase) {
+    log::Info("[Desafío] Desafío {:X}: fase {} -> {}", Field<uint32_t>(tracker, kChallengeIdOffset), w.phase, phase);
+    w.phase = phase;
+    w.since = now;
   }
-  if (g_holding && phase == kPhasePrompt && !PromptIsOpen() && now - g_phaseSince > kPromptPatience &&
+
+  // Invitado: la ventana "Aceptar / Rechazar" salió en otra PC.
+  if (holds > 0 && phase == kPhasePrompt && !PromptIsOpen() && now - w.since > kPromptPatience &&
       game::session::IsGuest(g_exeBase)) {
     log::Info("[Desafío] Otro jugador decide si acepta el desafío; quito la pantalla de carga en esta PC");
     holds = 0;
     g_holding = false;
     CloseLoadScreen();
+  }
+
+  // Anfitrión: si lo eligió otro jugador, el aviso "ya llegó al punto de
+  // inicio" solo ocurre en su PC y aquí el desafío se queda esperando. Lo
+  // hacemos nosotros, igual que lo haría ese aviso.
+  if (phase == kPhaseTravel && !w.pushed && now - w.since > kTravelPatience && IsInCharge(tracker)) {
+    w.pushed = true;
+    log::Info("[Desafío] El desafío sigue esperando a que el jugador llegue; paso a \"Aceptar / Rechazar\"");
+    reinterpret_cast<AdvanceFn>(g_exeBase + kAdvanceToPromptRva)(tracker);
+  }
+
+  if (phase == 0 && holds <= 0) {
+    g_watched.erase(found);
   }
 }
 
