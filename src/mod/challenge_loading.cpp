@@ -33,6 +33,7 @@ constexpr std::array<uint8_t, 12> kUpdateExpected{
 constexpr size_t kPhaseOffset = 0x70;
 constexpr size_t kHoldsLoadScreenOffset = 0x118;  // > 0: este desafío tiene puesta la pantalla de carga.
 constexpr int32_t kPhasePrompt = 5;               // Ya cargó y espera "Aceptar / Rechazar".
+constexpr int32_t kPhaseRunning = 7;              // En juego.
 constexpr int32_t kPhaseTravel = 4;               // Los jugadores van al punto de inicio.
 constexpr size_t kChallengeIdOffset = 0x64;
 constexpr size_t kInChargeSlot = 0x30 / 8;
@@ -54,6 +55,14 @@ constexpr uintptr_t kNetWriteEndRva = 0x1855070;    // (mensaje)
 constexpr size_t kNetObjectIdOffset = 0x14;
 constexpr size_t kNetMessageSize = 0x240;
 constexpr size_t kDumpSize = 0x140;
+
+// Quién juega el desafío: una máscara con un bit por jugador (bit 0 = el
+// anfitrión). El juego solo cuenta lo que pasa (por ejemplo, que destruyan la
+// tina en la Defensa Nocturna) para los jugadores de esa máscara, y solo pone
+// al que lo eligió. Si lo elige el invitado, el anfitrión (que es quien manda)
+// queda fuera y nunca se entera de que perdieron.
+constexpr size_t kParticipantsOffset = 0x58;
+constexpr uintptr_t kSetParticipantsRva = 0x63A170;  // (desafío, máscara): la manda por red (campo 3).
 constexpr auto kGuestArrivalDelay = 500ms;  // Lo que tarda el fundido tras el teletransporte.  // Cuando el anfitrión elige, tarda unos 7 s.
 
 // --- Pantallas del juego (objetos que siempre existen) ---------------------------
@@ -93,6 +102,7 @@ struct Watched {
   int32_t phase = -1;
   Clock::time_point since{};
   bool pushed = false;  // Ya lo pasamos a "Aceptar / Rechazar" nosotros.
+  bool everyoneIn = false;  // Ya agregamos a todos los jugadores al desafío.
 };
 std::map<void*, Watched> g_watched;  // El puntero solo sirve para reconocerlo.
 Clock::time_point g_lastUpdate{};
@@ -209,6 +219,17 @@ void UpdateDetour(void* tracker, float seconds) {
     w.pushed = true;
     log::Info("[Desafío] Ya estoy en el punto de inicio del desafío {:X}; aviso al anfitrión", id);
     steam_tunnel::SendToAll(kArrivedTopic, &id, sizeof(id));
+  }
+  // Anfitrión: que todos los jugadores de la partida cuenten en el desafío.
+  if ((phase == kPhasePrompt || phase == kPhaseRunning) && !w.everyoneIn && IsInCharge(tracker)) {
+    w.everyoneIn = true;
+    const uint32_t players = game::session::PlayerCount(g_exeBase);
+    const uint64_t current = Field<uint64_t>(tracker, kParticipantsOffset);
+    const uint64_t everyone = players >= 64 ? ~0ull : (1ull << players) - 1;
+    if (players > 1 && (current | everyone) != current) {
+      log::Info("[Desafío] Solo juega(n) {:X}; agrego a todos los jugadores ({:X})", current, current | everyone);
+      reinterpret_cast<void (*)(void*, uint64_t)>(g_exeBase + kSetParticipantsRva)(tracker, current | everyone);
+    }
   }
   if (phase == kPhaseOver && !w.pushed && now - w.since > kOverPatience && IsInCharge(tracker)) {
     w.pushed = true;
