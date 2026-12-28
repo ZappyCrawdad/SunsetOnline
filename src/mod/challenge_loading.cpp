@@ -110,6 +110,21 @@ constexpr std::array<uint8_t, 7> kFailExpected{
     0x3B, 0x51, 0x64,        // cmp edx, [rcx+0x64]
 };
 using FailFn = void (*)(void* tracker, uint32_t id);
+
+// Los guiones (por ejemplo "fallar el desafío" cuando destruyen la tina) buscan
+// el desafío del jugador LOCAL. En el anfitrión eso es el jugador 0, y si el
+// desafío lo eligió otro jugador, el jugador 0 no tiene ninguno y el guion no
+// hace nada. Si no hay, buscamos el desafío en marcha de otro jugador.
+constexpr uintptr_t kLocalChallengeRva = 0x63C390;  // (gestor) -> desafío del jugador local
+constexpr std::array<uint8_t, 9> kLocalChallengeExpected{
+    0x40, 0x53,              // push rbx
+    0x48, 0x83, 0xEC, 0x20,  // sub rsp, 0x20
+    0x48, 0x8B, 0xD9,        // mov rbx, rcx
+};
+using LocalChallengeFn = void* (*)(void* manager);
+constexpr uintptr_t kPlayerChallengeRva = 0x63DDF0;  // (gestor + 0x10, jugador) -> desafío de ese jugador
+using PlayerChallengeFn = void* (*)(void* table, int32_t player);
+constexpr int32_t kMaxPlayers = 8;
 constexpr uint8_t kEndTopic = 2;  // Mensaje del mod: "el desafío terminó así".
 struct EndRequest {
   uint32_t id = 0;
@@ -126,6 +141,8 @@ AdvanceFn g_originalAdvance = nullptr;
 std::atomic<uint32_t> g_arrived{0};  // Desafío al que otro jugador ya llegó (0 = ninguno).
 bool g_endHooked = false;
 bool g_failHooked = false;
+bool g_localHooked = false;
+LocalChallengeFn g_originalLocal = nullptr;
 FailFn g_originalFail = nullptr;
 EndFn g_originalEnd = nullptr;
 std::mutex g_endMutex;
@@ -306,6 +323,21 @@ void AdvanceDetour(void* tracker) {
   g_originalAdvance(tracker);
 }
 
+void* LocalChallengeDetour(void* manager) {
+  void* mine = g_originalLocal(manager);
+  if (mine != nullptr || !game::session::IsHost(g_exeBase) || game::session::PlayingAlone(g_exeBase)) {
+    return mine;
+  }
+  const auto ofPlayer = reinterpret_cast<PlayerChallengeFn>(g_exeBase + kPlayerChallengeRva);
+  for (int32_t player = 0; player < kMaxPlayers; ++player) {
+    void* other = ofPlayer(static_cast<uint8_t*>(manager) + 0x10, player);
+    if (other != nullptr && Field<int32_t>(other, kPhaseOffset) == kPhaseRunning) {
+      return other;  // El desafío en marcha del otro jugador.
+    }
+  }
+  return nullptr;
+}
+
 void FailDetour(void* tracker, uint32_t id) {
   log::Info("[Desafío] Un guion hace fallar el desafío {:X} (fase {}, mando: {})", id,
             Field<int32_t>(tracker, kPhaseOffset), IsInCharge(tracker) ? "sí" : "no");
@@ -379,6 +411,10 @@ void Tick() {
   if (!g_advanceHooked) {
     g_advanceHooked = hook::Install("Desafío", "llegar al inicio del desafío", g_exeBase + kAdvanceToPromptRva,
                                     kAdvanceExpected, &AdvanceDetour, &g_originalAdvance);
+  }
+  if (!g_localHooked) {
+    g_localHooked = hook::Install("Desafío", "buscar el desafío del jugador", g_exeBase + kLocalChallengeRva,
+                                  kLocalChallengeExpected, &LocalChallengeDetour, &g_originalLocal);
   }
   if (!g_failHooked) {
     g_failHooked = hook::Install("Desafío", "fallar el desafío desde un guion", g_exeBase + kFailRva, kFailExpected,

@@ -354,6 +354,26 @@ std::vector<uint8_t> BuildSceneTrackFix(uintptr_t address) {
   return InstallCave(address, kSceneTrackExpected.size(), cave);
 }
 
+// Fix 13: al cerrar los resultados de un desafío el invitado pregunta por un
+// objeto que ya no existe (rcx nulo) y se cerraba al leer [rcx+0x140]. Si es
+// nulo respondemos "sí" (al = 1): así quien llama se salta el bloque que lo usa.
+constexpr uint32_t kNullFlagsRva = 0x33EE00;
+constexpr uint32_t kNullFlagsResumeRva = 0x33EE08;
+constexpr std::array<uint8_t, 8> kNullFlagsExpected{
+    0x66, 0x83, 0xB9, 0x40, 0x01, 0x00, 0x00, 0x00,  // cmp word [rcx+0x140], 0
+};
+
+std::vector<uint8_t> BuildNullFlagsFix(uintptr_t address) {
+  const uintptr_t base = address - kNullFlagsRva;
+  std::vector<uint8_t> cave{0x48, 0x85, 0xC9,  // test rcx, rcx
+                            0x75, 0x03,        // jnz: existe, seguir normal
+                            0xB0, 0x01,        // mov al, 1
+                            0xC3};             // ret
+  cave.insert(cave.end(), kNullFlagsExpected.begin(), kNullFlagsExpected.end());
+  AppendAbsoluteJump(cave, base + kNullFlagsResumeRva);  // jmp no cambia los flags del cmp.
+  return InstallCave(address, kNullFlagsExpected.size(), cave);
+}
+
 const std::array kFixes{
     Fix{"enviar solo los trozos de misión que caben en el mensaje (+0x124CB4B)", kChunkIndexRva,
         kChunkIndexExpected, &BuildChunkIndexFix},
@@ -379,6 +399,8 @@ const std::array kFixes{
         kFreeListExpected, &BuildFreeListFix},
     Fix{"no animar una pista de escena sin datos, que cerraba al invitado (+0x199F600)", kSceneTrackRva,
         kSceneTrackExpected, &BuildSceneTrackFix},
+    Fix{"no leer un objeto que ya no existe al cerrar los resultados (+0x33EE00)", kNullFlagsRva,
+        kNullFlagsExpected, &BuildNullFlagsFix},
 };
 
 constexpr int kCryptoCheckTicks = 20;  // Unos 10 s.
