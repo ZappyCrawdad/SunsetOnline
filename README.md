@@ -2,7 +2,7 @@
 
 Mod para intentar devolver el multijugador (Chaos Squad) a Sunset Overdrive en Steam PC.
 
-**Versión 0.83.0: multijugador LAN funcionando entre dos PCs, y Chaos Squad jugable en una PC** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
+**Versión 0.84.0: multijugador LAN funcionando entre dos PCs, y Chaos Squad jugable en una PC** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
 (`SunsetOnline.log`), el mod puede usar las funciones de LAN del juego según `lan_role` en el
 `.ini`. En `commandline.txt` hacen falta `-lan` y `-cryptography none` en **todas** las PCs
 (el cifrado de fábrica usaba una clave del servicio en línea, que ya no existe):
@@ -159,7 +159,8 @@ abre. `chaos_tab.cpp` la devuelve y sirve para pasar de la campaña a Pelotón C
 opcional: `chaos_squad_fondo.bc7`, junto al mod, creada con `tools/make_background.py`.
 En la 0.80 la pestaña no se veía: la barra no crea sus botones, usa los 6 que trae dibujados. La 0.81 le coloca el séptimo.
 Está a la derecha de Marcadores. En la 0.82 su pantalla salía vacía por un byte mal contado; la 0.83 lo corrige,
-comprueba el menú después de cambiarlo y pone la imagen en el lado derecho.
+comprueba el menú después de cambiarlo y pone la imagen en el lado derecho. La 0.84 arregla el cambio de modo, que se
+quedaba en el menú principal.
 
 <p align="center"><img src="docs/img/separador.webp" alt="" width="100%"></p>
 

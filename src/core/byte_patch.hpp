@@ -20,4 +20,8 @@ bool BytesMatch(uintptr_t address, std::span<const uint8_t> expected);
 
 PatchResult PatchBytes(uintptr_t address, std::span<const uint8_t> expected, std::span<const uint8_t> replacement);
 
+// Cambia una entrada de la tabla de funciones de una clase del juego (su "vtable").
+// Sirve también para funciones que no se pueden desviar por sus primeros bytes.
+PatchResult ReplaceFunctionPointer(uintptr_t slot, uintptr_t expected, uintptr_t replacement);
+
 }  // namespace so::hook

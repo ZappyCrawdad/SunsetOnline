@@ -9,9 +9,6 @@
 #include "mod/chaos_session.hpp"
 #include "mod/menu_files.hpp"
 
-#include <array>
-#include <cstring>
-
 namespace so::chaos_tab {
 namespace {
 
@@ -60,13 +57,9 @@ void ProcessCommandDetour(void* screen, uint32_t command, const Value* args, uin
 // Devuelve true cuando ya no hay que volver a intentarlo.
 bool HookCommands() {
   const uintptr_t original = g_exeBase + kProcessCommandRva;
-  const auto detour = reinterpret_cast<uintptr_t>(&ProcessCommandDetour);
   g_originalProcessCommand = reinterpret_cast<ProcessCommandFn>(original);
-  std::array<uint8_t, sizeof(uintptr_t)> before;
-  std::array<uint8_t, sizeof(uintptr_t)> after;
-  std::memcpy(before.data(), &original, sizeof(original));
-  std::memcpy(after.data(), &detour, sizeof(detour));
-  switch (hook::PatchBytes(g_exeBase + kCommandSlotRva, before, after)) {
+  switch (hook::ReplaceFunctionPointer(g_exeBase + kCommandSlotRva, original,
+                                       reinterpret_cast<uintptr_t>(&ProcessCommandDetour))) {
     case hook::PatchResult::NotReady:
       return false;
     case hook::PatchResult::Applied:

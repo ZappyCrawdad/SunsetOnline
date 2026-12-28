@@ -33,4 +33,11 @@ PatchResult PatchBytes(uintptr_t address, std::span<const uint8_t> expected, std
   return PatchResult::Applied;
 }
 
+PatchResult ReplaceFunctionPointer(uintptr_t slot, uintptr_t expected, uintptr_t replacement) {
+  const auto bytes = [](const uintptr_t& pointer) {
+    return std::span(reinterpret_cast<const uint8_t*>(&pointer), sizeof(pointer));
+  };
+  return PatchBytes(slot, bytes(expected), bytes(replacement));
+}
+
 }  // namespace so::hook
