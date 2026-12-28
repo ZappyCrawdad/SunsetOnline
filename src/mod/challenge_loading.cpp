@@ -67,6 +67,14 @@ constexpr int32_t kLoadTypeChallenge = 3;
 constexpr size_t kCloseAnsweredSlot = 0x50 / 8;  // Cerrar la ventana y la pantalla que la contiene.
 constexpr size_t kDeactivateSlot = 0x48 / 8;  // Función virtual Deactivate(pantalla, espera, forzar).
 
+// Llamar a una función del menú de Flash de una pantalla: (pantalla, función,
+// argumentos, cuántos, resultado, espera, repeticiones, salió bien).
+constexpr uintptr_t kCallScreenRva = 0x1954400;
+using CallScreenFn = bool (*)(void* ui, const char* function, const void* args, uint32_t count, void* result,
+                              float delay, int32_t repeats, bool* succeeded);
+// La animación de salida de la ventana. Al terminar, la ventana se quita sola.
+constexpr const char* kWindowOutro = "challengeWindow.Outro";
+
 constexpr auto kPromptPatience = 1s;   // Tiempo para que la ventana se abra en esta PC.
 constexpr auto kMissingPatience = 3s;  // Sin noticias del desafío: lo quitaron al cancelar.
 
@@ -168,6 +176,8 @@ constexpr uint8_t kArgTypeMask = 0x8F;
 constexpr uint8_t kArgTypeBool = 2;
 constexpr size_t kArgValueOffset = 0x20;
 constexpr auto kPromptLeftoverPatience = 500ms;
+constexpr auto kPromptOutroPatience = 5s;  // Tiempo para que la ventana acabe de cargar y se pueda quitar.
+constexpr uint64_t kGoneFrames = 60;       // Fotogramas sin noticias de un desafío: ya no existe.
 constexpr uint32_t kMaxPlayers = 8;  // Tamaño de la tabla del juego.
 using DeactivateFn = void (*)(void* ui, float delay, bool force);
 
@@ -201,9 +211,11 @@ struct Watched {
   int32_t phase = -1;
   Clock::time_point since{};
   bool pushed = false;  // Ya lo pasamos a "Aceptar / Rechazar" nosotros.
+  uint64_t lastFrame = 0;
 };
 std::map<void*, Watched> g_watched;  // El puntero solo sirve para reconocerlo.
 Clock::time_point g_lastUpdate{};
+uint64_t g_frame = 0;
 bool g_holding = false;
 int32_t g_loggedType = 0;
 int g_loggedRequests = 0;
@@ -215,9 +227,9 @@ T& Field(void* object, size_t offset) {
 
 void* LoadUi() { return reinterpret_cast<void*>(g_exeBase + kLoadUiRva); }
 
-bool PromptIsOpen() {
-  return Field<int32_t>(reinterpret_cast<void*>(g_exeBase + kPromptUiRva), kUiStateOffset) == kUiOpen;
-}
+void* PromptUi() { return reinterpret_cast<void*>(g_exeBase + kPromptUiRva); }
+
+bool PromptIsOpen() { return Field<int32_t>(PromptUi(), kUiStateOffset) == kUiOpen; }
 
 bool ChallengeLoadScreenIsOpen() {
   return Field<int8_t>(LoadUi(), kLoadRequestsOffset) > 0 &&
@@ -228,12 +240,21 @@ void CloseLoadScreen() {
   void** functions = Field<void**>(LoadUi(), 0);
   reinterpret_cast<DeactivateFn>(functions[kDeactivateSlot])(LoadUi(), 0.0F, false);
 }
+
 // La ventana está dentro de otra pantalla, y hay que cerrar las dos. El juego lo
 // hace con esta función virtual después de una respuesta.
 void ClosePrompt() {
-  void* ui = reinterpret_cast<void*>(g_exeBase + kPromptUiRva);
+  void* ui = PromptUi();
   void** functions = Field<void**>(ui, 0);
   reinterpret_cast<void (*)(void*)>(functions[kCloseAnsweredSlot])(ui);
+}
+
+// Quita la ventana del desafío de la pantalla. ClosePrompt no basta: el dibujo
+// solo se quita con su animación de salida, y esa la empiezan los botones.
+// Devuelve false si la ventana todavía no terminó de cargar.
+bool PlayPromptOutro() {
+  return reinterpret_cast<CallScreenFn>(g_exeBase + kCallScreenRva)(PromptUi(), kWindowOutro, nullptr, 0, nullptr, 0.0F,
+                                                                    0, nullptr);
 }
 
 void* Manager() { return reinterpret_cast<void*>(g_exeBase + kManagerRva); }
@@ -286,6 +307,7 @@ void UpdateDetour(void* tracker, float seconds) {
   Watched& w = found->second;
   const auto now = Clock::now();
   g_lastUpdate = now;
+  w.lastFrame = g_frame;
   g_holding = holds > 0;
   if (phase != w.phase) {
     log::Info("[Desafío] Desafío {:X}: fase {} -> {}", Field<uint32_t>(tracker, kChallengeIdOffset), w.phase, phase);
@@ -372,7 +394,7 @@ void StartDetour(void* manager, uint32_t id, void* player, uint8_t a) {
 // El desafío que está esperando "Aceptar / Rechazar" (0 = ninguno).
 uint32_t WaitingChallenge() {
   for (const auto& [tracker, watched] : g_watched) {
-    if (watched.phase == kPhasePrompt) {
+    if (watched.phase == kPhasePrompt && g_frame - watched.lastFrame < kGoneFrames) {
       return Field<uint32_t>(tracker, kChallengeIdOffset);
     }
   }
@@ -380,20 +402,24 @@ uint32_t WaitingChallenge() {
 }
 
 void PromptInputDetour(void* ui, uint32_t event, void* args, uint32_t count) {
-  const bool answered = ui == reinterpret_cast<void*>(g_exeBase + kPromptUiRva) && count > 0 &&
+  const bool answered = ui == PromptUi() && count > 0 &&
                         event == *reinterpret_cast<uint32_t*>(g_exeBase + kPromptAnswerEventRva) &&
                         (Field<uint8_t>(args, kArgTypeOffset) & kArgTypeMask) == kArgTypeBool;
   if (answered && !game::session::PlayingAlone(g_exeBase)) {
     const bool accepted = Field<uint8_t>(args, kArgValueOffset) != 0;
     const uint32_t waiting = WaitingChallenge();
+    // Al pulsar un botón, la ventana se quita sola del dibujo. Aunque la
+    // respuesta no cuente, hay que cerrarla también en el juego.
     if (waiting == 0) {
-      return;  // Ya se respondió en otra PC; la ventana está por cerrarse.
+      ClosePrompt();  // Ya se respondió en otra PC.
+      return;
     }
     const bool canAccept = waiting == g_pickedHere;
     log::Info("[Desafío] Ventana del desafío: {} (decide {})", accepted ? "aceptar" : "rechazar",
               canAccept ? "esta PC" : "la otra PC");
     if (accepted && !canAccept) {
-      return;  // Acepta quien lo eligió. La ventana sigue abierta para poder rechazar.
+      ClosePrompt();  // Acepta quien lo eligió; esta PC solo se queda esperando.
+      return;
     }
   }
   g_originalPromptInput(ui, event, args, count);
@@ -444,16 +470,27 @@ void CloseLeftoverPrompt() {
   if (WaitingChallenge() != 0) {
     g_promptWasShared = !game::session::PlayingAlone(g_exeBase);
     g_answeredAt = now;
-  } else if (g_promptWasShared && now - g_answeredAt > kPromptLeftoverPatience) {
+    return;
+  }
+  const auto waited = now - g_answeredAt;
+  if (!g_promptWasShared || waited < kPromptLeftoverPatience) {
+    return;
+  }
+  if (!PromptIsOpen()) {
+    g_promptWasShared = false;  // La cerró quien respondió.
+    return;
+  }
+  const bool removed = PlayPromptOutro();
+  if (removed || waited > kPromptOutroPatience) {
     g_promptWasShared = false;
-    if (PromptIsOpen()) {
-      log::Info("[Desafío] El desafío ya no espera respuesta; cierro la ventana en esta PC");
-      ClosePrompt();
-    }
+    log::Info("[Desafío] El desafío ya no espera respuesta; cierro la ventana en esta PC (animación de salida: {})",
+              removed ? "sí" : "no");
+    ClosePrompt();
   }
 }
 
 void OnFrame() {
+  ++g_frame;
   CloseLeftoverPrompt();
   const int32_t type = Field<int32_t>(LoadUi(), kLoadTypeOffset);
   const int requests = Field<int8_t>(LoadUi(), kLoadRequestsOffset);
