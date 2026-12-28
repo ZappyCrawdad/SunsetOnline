@@ -36,7 +36,8 @@ constexpr size_t kChallengeIdOffset = 0x64;
 constexpr size_t kInChargeSlot = 0x30 / 8;
 // Lo que hace el juego cuando el jugador llegó al punto de inicio: pasar a la fase 5.
 constexpr uintptr_t kAdvanceToPromptRva = 0x63A000;
-constexpr auto kTravelPatience = 10s;  // Cuando el anfitrión elige, tarda unos 7 s.
+constexpr auto kTravelPatience = 10s;
+constexpr auto kGuestArrivalDelay = 2s;  // Lo que tarda el fundido tras el teletransporte.  // Cuando el anfitrión elige, tarda unos 7 s.
 
 // --- Pantallas del juego (objetos que siempre existen) ---------------------------
 constexpr uintptr_t kPromptUiRva = 0x3C19D50;  // La ventana "Aceptar / Rechazar".
@@ -153,6 +154,15 @@ void UpdateDetour(void* tracker, float seconds) {
       log::Info("[Desafío] El desafío sigue esperando a que el jugador llegue; paso a \"Aceptar / Rechazar\"");
     }
     reinterpret_cast<AdvanceFn>(g_exeBase + kAdvanceToPromptRva)(tracker);
+  }
+  // Invitado: en red el juego no avisa cuando llegamos al punto de inicio. El
+  // teletransporte ya ocurrió al entrar en esta fase; esperamos a que termine el
+  // fundido y se lo decimos al anfitrión.
+  if (phase == kPhaseTravel && !w.pushed && now - w.since > kGuestArrivalDelay && game::session::IsGuest(g_exeBase) &&
+      !IsInCharge(tracker)) {
+    w.pushed = true;
+    log::Info("[Desafío] Ya estoy en el punto de inicio del desafío {:X}; aviso al anfitrión", id);
+    steam_tunnel::SendToAll(kArrivedTopic, &id, sizeof(id));
   }
   if (phase != kPhaseTravel && otherArrived) {
     g_arrived = 0;
