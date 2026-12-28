@@ -37,6 +37,20 @@ constexpr size_t kInChargeSlot = 0x30 / 8;
 // Lo que hace el juego cuando el jugador llegó al punto de inicio: pasar a la fase 5.
 constexpr uintptr_t kAdvanceToPromptRva = 0x63A000;
 constexpr auto kTravelPatience = 10s;
+constexpr int32_t kPhaseOver = 8;     // Terminó (ganado o perdido).
+constexpr int32_t kPhaseResults = 9;  // Pantalla de resultados.
+// Si lo eligió otro jugador, pasar de "terminó" a "resultados" también depende
+// de un aviso que solo ocurre en su PC. Cuando lo elige el anfitrión tarda 0,02 s.
+constexpr auto kOverPatience = 1500ms;
+
+// Cambiar la fase de un desafío como lo hace el juego: un mensaje de red que
+// escribe el campo 0 (la fase) del objeto compartido del desafío.
+constexpr uintptr_t kNetObjectOfRva = 0x1856290;   // (desafío + 0x14) -> objeto de red.
+constexpr uintptr_t kNetWriteBeginRva = 0x1854DA0;  // (mensaje, objeto de red)
+constexpr uintptr_t kNetWriteFieldRva = 0x18551F0;  // (mensaje, campo, &valor, tamaño)
+constexpr uintptr_t kNetWriteEndRva = 0x1855070;    // (mensaje)
+constexpr size_t kNetObjectIdOffset = 0x14;
+constexpr size_t kNetMessageSize = 0x240;
 constexpr auto kGuestArrivalDelay = 500ms;  // Lo que tarda el fundido tras el teletransporte.  // Cuando el anfitrión elige, tarda unos 7 s.
 
 // --- Pantallas del juego (objetos que siempre existen) ---------------------------
@@ -104,6 +118,17 @@ void CloseLoadScreen() {
   reinterpret_cast<DeactivateFn>(functions[kDeactivateSlot])(LoadUi(), 0.0F, false);
 }
 
+void SetSharedPhase(void* tracker, int32_t phase) {
+  alignas(16) static uint8_t message[kNetMessageSize];
+  const auto netObjectOf = reinterpret_cast<void* (*)(void*)>(g_exeBase + kNetObjectOfRva);
+  const auto begin = reinterpret_cast<void (*)(void*, void*)>(g_exeBase + kNetWriteBeginRva);
+  const auto write = reinterpret_cast<void (*)(void*, int, const void*, int)>(g_exeBase + kNetWriteFieldRva);
+  const auto end = reinterpret_cast<void (*)(void*)>(g_exeBase + kNetWriteEndRva);
+  begin(message, netObjectOf(static_cast<uint8_t*>(tracker) + kNetObjectIdOffset));
+  write(message, 0, &phase, sizeof(phase));
+  end(message);
+}
+
 // ¿Esta PC manda sobre el desafío? (función virtual del propio desafío)
 bool IsInCharge(void* tracker) {
   void** functions = Field<void**>(tracker, 0);
@@ -130,6 +155,7 @@ void UpdateDetour(void* tracker, float seconds) {
     log::Info("[Desafío] Desafío {:X}: fase {} -> {}", Field<uint32_t>(tracker, kChallengeIdOffset), w.phase, phase);
     w.phase = phase;
     w.since = now;
+    w.pushed = false;
   }
 
   // Invitado: la ventana "Aceptar / Rechazar" salió en otra PC.
@@ -163,6 +189,11 @@ void UpdateDetour(void* tracker, float seconds) {
     w.pushed = true;
     log::Info("[Desafío] Ya estoy en el punto de inicio del desafío {:X}; aviso al anfitrión", id);
     steam_tunnel::SendToAll(kArrivedTopic, &id, sizeof(id));
+  }
+  if (phase == kPhaseOver && !w.pushed && now - w.since > kOverPatience && IsInCharge(tracker)) {
+    w.pushed = true;
+    log::Info("[Desafío] El desafío terminó pero no pasa a los resultados; lo paso yo");
+    SetSharedPhase(tracker, kPhaseResults);
   }
   if (phase != kPhaseTravel && otherArrived) {
     g_arrived = 0;
