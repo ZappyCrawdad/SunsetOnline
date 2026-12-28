@@ -333,6 +333,27 @@ std::vector<uint8_t> BuildFreeListFix(uintptr_t address) {
   return InstallCave(address, kFreeListExpected.size(), cave);
 }
 
+// Fix 12: al empezar una escena (por ejemplo la Defensa Nocturna) el invitado
+// a veces anima una pista que no tiene datos (rdx nulo) y el juego se cerraba
+// al leer [rdx+0x20]. La función no devuelve nada, así que si llega nula
+// simplemente no hacemos nada.
+constexpr uint32_t kSceneTrackRva = 0x199F5B0;
+constexpr uint32_t kSceneTrackResumeRva = 0x199F5B7;
+constexpr std::array<uint8_t, 7> kSceneTrackExpected{
+    0x48, 0x8B, 0xC4,        // mov rax, rsp
+    0x44, 0x88, 0x40, 0x18,  // mov [rax+0x18], r8b
+};
+
+std::vector<uint8_t> BuildSceneTrackFix(uintptr_t address) {
+  const uintptr_t base = address - kSceneTrackRva;
+  std::vector<uint8_t> cave{0x48, 0x85, 0xD2,  // test rdx, rdx
+                            0x75, 0x01,        // jnz: hay datos, seguir normal
+                            0xC3};             // ret: sin datos, no hacer nada
+  cave.insert(cave.end(), kSceneTrackExpected.begin(), kSceneTrackExpected.end());
+  AppendAbsoluteJump(cave, base + kSceneTrackResumeRva);
+  return InstallCave(address, kSceneTrackExpected.size(), cave);
+}
+
 const std::array kFixes{
     Fix{"enviar solo los trozos de misión que caben en el mensaje (+0x124CB4B)", kChunkIndexRva,
         kChunkIndexExpected, &BuildChunkIndexFix},
@@ -356,6 +377,8 @@ const std::array kFixes{
         &BuildAnimModelFix},
     Fix{"no usar una lista de objetos libres dañada al volver de un desafío (+0x1817341)", kFreeListRva,
         kFreeListExpected, &BuildFreeListFix},
+    Fix{"no animar una pista de escena sin datos, que cerraba al invitado (+0x199F600)", kSceneTrackRva,
+        kSceneTrackExpected, &BuildSceneTrackFix},
 };
 
 constexpr int kCryptoCheckTicks = 20;  // Unos 10 s.
