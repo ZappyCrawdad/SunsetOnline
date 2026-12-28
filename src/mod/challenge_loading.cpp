@@ -135,6 +135,15 @@ constexpr std::array<uint8_t, 12> kStartExpected{
 using StartFn = void (*)(void* manager, uint32_t id, void* player, uint8_t a);
 constexpr uintptr_t kLocalPlayerRva = 0x63C150;  // (gestor) -> jugador de esta PC
 using LocalPlayerFn = void* (*)(void* manager);
+// Mientras el anfitrión no contesta, el invitado repite la petición en cada
+// fotograma. Cada una creaba otro desafío igual, y los repetidos se quedaban
+// para siempre esperando respuesta y bloqueando a los jugadores.
+constexpr auto kRepeatedStart = 3s;
+
+// Salir de un desafío a medias: lo termina y regresa a los jugadores a la ciudad.
+constexpr uintptr_t kManagerRva = 0x31C7C40;
+constexpr uintptr_t kQuitRva = 0x63BBF0;  // (gestor, jugador)
+using QuitFn = void (*)(void* manager, void* player);
 
 // La ventana recibe aquí los botones: (ventana, evento, argumentos, cuántos).
 constexpr uintptr_t kPromptInputRva = 0x4EDE50;
@@ -174,6 +183,8 @@ bool g_createHooked = false;
 bool g_setupHooked = false;
 bool g_startHooked = false;
 bool g_promptInputHooked = false;
+uint32_t g_remoteStart = 0;  // Último desafío que pidió otra PC, y cuándo.
+Clock::time_point g_remoteStartTime{};
 uint32_t g_pickedHere = 0;  // Último desafío que eligió el jugador de esta PC (hilo del juego).
 FailFn g_originalFail = nullptr;
 EndFn g_originalEnd = nullptr;
@@ -275,6 +286,10 @@ void UpdateDetour(void* tracker, float seconds) {
     w.since = now;
     w.pushed = false;
     w.promptClosed = false;
+    if (phase == kPhaseRunning) {  // Una petición vieja no debe terminar este intento.
+      std::lock_guard lock(g_endMutex);
+      g_endRequest.reset();
+    }
     DumpTracker(tracker);
   }
 
@@ -329,7 +344,14 @@ void UpdateDetour(void* tracker, float seconds) {
     if (request) {
       log::Info("[Desafío] El otro jugador terminó el desafío {:X} (motivo {}); lo termino aquí también", id,
                 request->reason);
-      g_originalEnd(tracker, request->a, request->reason);
+      if (request->a == 0) {  // Salió del desafío: además hay que regresar a la ciudad.
+        void* manager = reinterpret_cast<void*>(g_exeBase + kManagerRva);
+        void* local = reinterpret_cast<LocalPlayerFn>(g_exeBase + kLocalPlayerRva)(manager);
+        reinterpret_cast<QuitFn>(g_exeBase + kQuitRva)(manager, local);
+      } else {
+        g_originalEnd(tracker, request->a, request->reason);
+      }
+      return;  // La fase cambió; seguimos en la próxima actualización.
     }
   }
   if (phase == kPhaseOver && !w.pushed && now - w.since > kOverPatience && IsInCharge(tracker)) {
@@ -379,6 +401,16 @@ void SetupDetour(void* tracker, uint32_t id, uint64_t players, int32_t owner, ui
 void StartDetour(void* manager, uint32_t id, void* player, uint8_t a) {
   const void* local = reinterpret_cast<LocalPlayerFn>(g_exeBase + kLocalPlayerRva)(manager);
   const bool pickedHere = player == nullptr || player == local;
+  if (!pickedHere) {
+    const auto now = Clock::now();
+    const bool repeated = id == g_remoteStart && now - g_remoteStartTime < kRepeatedStart;
+    g_remoteStart = id;
+    g_remoteStartTime = now;
+    if (repeated) {
+      log::Info("[Desafío] Petición repetida del desafío {:X}; la ignoro", id);
+      return;
+    }
+  }
   g_pickedHere = pickedHere ? id : 0;
   log::Info("[Desafío] Eligieron el desafío {:X} en {}", id, pickedHere ? "esta PC" : "otra PC");
   g_originalStart(manager, id, player, a);
