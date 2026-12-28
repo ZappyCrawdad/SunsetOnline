@@ -8,6 +8,7 @@
 #include "mod/chaos_background.hpp"
 #include "mod/chaos_session.hpp"
 #include "mod/menu_files.hpp"
+#include "mod/mode_switch.hpp"
 
 namespace so::chaos_tab {
 namespace {
@@ -49,9 +50,8 @@ void ProcessCommandDetour(void* screen, uint32_t command, const Value* args, uin
     return;
   }
   const bool toCampaign = chaos_session::Active();
-  log::Info("[Pestaña] El jugador pidió cambiar a {}; salgo al menú principal", toCampaign ? "la campaña" : "Pelotón Caos");
-  chaos_session::RequestSwitch(toCampaign ? chaos_session::Mode::Campaign : chaos_session::Mode::ChaosSquad);
-  ExitToMainMenu();
+  log::Info("[Pestaña] El jugador pidió cambiar a {}", toCampaign ? "la campaña" : "Pelotón Caos");
+  mode_switch::Begin(toCampaign ? chaos_session::Mode::Campaign : chaos_session::Mode::ChaosSquad, &ExitToMainMenu);
 }
 
 // Devuelve true cuando ya no hay que volver a intentarlo.
@@ -89,10 +89,12 @@ bool PatchScreen(game::flash::Bytes& screen) {
 void Init(uintptr_t exeBase, const std::filesystem::path& modDirectory) {
   g_exeBase = exeBase;
   chaos_background::Init(exeBase, modDirectory);
+  mode_switch::Init(exeBase);
 }
 
 void Tick() {
   chaos_background::Tick();
+  mode_switch::Tick();
   if (!g_hooked) {
     g_hooked = HookCommands();
   }

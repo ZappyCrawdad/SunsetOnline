@@ -4,6 +4,7 @@
 #include "core/log.hpp"
 #include "game/session.hpp"
 #include "mod/chaos_session.hpp"
+#include "mod/mission_start_guard.hpp"
 
 #include <array>
 
@@ -42,6 +43,7 @@ void SendSignalDetour(uint32_t name, bool overNetwork, const char* text) {
       log::Info("[Reglas] El juego quita los enemigos de la ciudad (los de la misión siguen)");
     }
   }
+  mission_start_guard::OnSignal(name, overNetwork, text);
   g_originalSendSignal(name, overNetwork, text);
 }
 

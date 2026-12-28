@@ -8,6 +8,8 @@
 #include "mod/mission_world.hpp"
 #include "mod/player_guard.hpp"
 #include "mod/player_identity.hpp"
+#include "mod/frame_events.hpp"
+#include "mod/mission_start_guard.hpp"
 #include "mod/solo_rules.hpp"
 #include "mod/title_menu.hpp"
 
@@ -237,6 +239,24 @@ bool WantsChaosSquad() {
   return chaos_session::Enabled() && (requested || !title_menu::Ready());
 }
 
+template <class T>
+T& Field(void* object, size_t offset) {
+  return *reinterpret_cast<T*>(static_cast<uint8_t*>(object) + offset);
+}
+
+// La sala del menú principal repite sola el inicio si algo aún no está listo.
+constexpr size_t kStartRetryOffset = 0xBC;
+constexpr size_t kStartWaitingOffset = 0xBD;
+
+// Al terminar la ronda, el juego vuelve a la campaña él solo, sin pasar por StartGame.
+void FollowGameType() {
+  if (chaos_session::Active() && GameFunction<GetGameTypeFn>(kGetGameTypeRva)() == kGameTypeCampaign) {
+    log::Info("[Chaos] El juego volvió a la campaña");
+    chaos_session::SetActive(false);
+    ClearSelectedArea();
+  }
+}
+
 // El juego llama aquí (en su propio hilo) cuando va a empezar una partida.
 void StartGameDetour(void* lobby, int gameType, bool showPrompt) {
   log::Info("[Chaos] El juego va a empezar una partida de tipo {} ({})", gameType, GameTypeName(gameType));
@@ -260,13 +280,14 @@ void StartGameDetour(void* lobby, int gameType, bool showPrompt) {
   g_originalStartGame(lobby, gameType, showPrompt);
   if (isChaos) {
     EnsureActiveArea();
+    if (Field<uint8_t>(lobby, kStartRetryOffset) != 0 || Field<uint8_t>(lobby, kStartWaitingOffset) != 0) {
+      // El juego aún no puede empezar y lo repetirá solo, pero como campaña: que
+      // el siguiente intento también sea de Chaos Squad.
+      log::Info("[Chaos] El juego va a repetir el inicio; sigue siendo Chaos Squad");
+      chaos_session::Request();
+    }
   }
   log::Info("[Chaos] Tipo de partida tras empezar: {}", GameFunction<GetGameTypeFn>(kGetGameTypeRva)());
-}
-
-template <class T>
-T& Field(void* object, size_t offset) {
-  return *reinterpret_cast<T*>(static_cast<uint8_t*>(object) + offset);
 }
 
 // Lo que vimos en la última vuelta, para escribir en el log solo los cambios.
@@ -559,6 +580,8 @@ ChaosSquad::ChaosSquad(const memory::Module& exe, bool enabled, int areaIndex) :
   player_guard::Init(exe.base);
   campaign_guard::Init(exe.base);
   title_menu::Init(exe.base);
+  frame_events::Subscribe(&FollowGameType);
+  mission_start_guard::Init(exe.base);
   solo_rules::Init(exe.base);
   menu_texts::Init(exe.base);
   player_identity::Init(exe.base);
@@ -568,6 +591,7 @@ ChaosSquad::ChaosSquad(const memory::Module& exe, bool enabled, int areaIndex) :
 void ChaosSquad::Tick() {
   title_menu::Tick();
   solo_rules::Tick();
+  mission_start_guard::Tick();
   menu_texts::Tick();
   player_identity::Tick();
   if (!startHooked_) {
