@@ -6,6 +6,7 @@
 namespace so::game::flash {
 namespace {
 
+constexpr uint32_t kSpriteTag = 39;      // Un símbolo con su propia línea de tiempo.
 constexpr uint32_t kDoAbcTag = 82;       // La etiqueta que contiene el código ActionScript 3.
 constexpr uint32_t kLongTagLength = 63;  // "La longitud va aparte, en 4 bytes".
 constexpr size_t kFileLengthOffset = 4;  // Longitud total del archivo, en la cabecera.
@@ -58,13 +59,15 @@ class Reader {
   bool ok_ = true;
 };
 
-struct CodeTag {
+struct Tag {
   size_t lengthField = 0;  // Dónde está apuntada la longitud de la etiqueta.
   size_t begin = 0;
   size_t end = 0;
 };
 
-std::optional<CodeTag> FindCode(const Bytes& file) {
+// Busca la primera etiqueta de ese tipo que cumpla `matches(principio, longitud)`.
+template <typename Predicate>
+std::optional<Tag> FindTag(const Bytes& file, uint32_t type, Predicate matches) {
   constexpr size_t kFirstField = 8;
   if (file.size() <= kFirstField || std::memcmp(file.data(), "GFX", 3) != 0) {
     return std::nullopt;  // "CFX" sería un archivo comprimido.
@@ -83,11 +86,21 @@ std::optional<CodeTag> FindCode(const Bytes& file) {
     }
     const size_t begin = reader.Position();
     reader.Skip(length);
-    if (reader.Ok() && isLong && (header >> 6) == kDoAbcTag) {
-      return CodeTag{lengthField, begin, begin + length};
+    if (reader.Ok() && isLong && (header >> 6) == type && matches(begin, length)) {
+      return Tag{lengthField, begin, begin + length};
     }
   }
   return std::nullopt;
+}
+
+std::optional<Tag> FindCode(const Bytes& file) {
+  return FindTag(file, kDoAbcTag, [](size_t, uint32_t) { return true; });
+}
+
+std::optional<Tag> FindSprite(const Bytes& file, uint16_t id) {
+  return FindTag(file, kSpriteTag, [&](size_t begin, uint32_t length) {
+    return length >= 2 && Reader(file, begin).Fixed(2) == id;
+  });
 }
 
 void Write32(Bytes& file, size_t position, uint32_t value) {
@@ -96,12 +109,12 @@ void Write32(Bytes& file, size_t position, uint32_t value) {
   }
 }
 
-// Cambia un trozo del código y corrige la longitud de la etiqueta y del archivo.
-void Splice(Bytes& file, const CodeTag& code, size_t position, size_t oldSize, const Bytes& replacement) {
+// Cambia un trozo de una etiqueta y corrige la longitud de la etiqueta y del archivo.
+void Splice(Bytes& file, const Tag& tag, size_t position, size_t oldSize, const Bytes& replacement) {
   const auto begin = file.begin() + static_cast<std::ptrdiff_t>(position);
   const auto next = file.erase(begin, begin + static_cast<std::ptrdiff_t>(oldSize));
   file.insert(next, replacement.begin(), replacement.end());
-  Write32(file, code.lengthField, static_cast<uint32_t>(code.end - code.begin + replacement.size() - oldSize));
+  Write32(file, tag.lengthField, static_cast<uint32_t>(tag.end - tag.begin + replacement.size() - oldSize));
   Write32(file, kFileLengthOffset, static_cast<uint32_t>(file.size()));
 }
 
@@ -197,6 +210,21 @@ bool ReplaceInMethod(Bytes& file, std::span<const uint8_t> start, std::span<cons
   bytes.insert(bytes.end(), body.begin(), body.begin() + static_cast<std::ptrdiff_t>(*piece));
   bytes.insert(bytes.end(), replacement.begin(), replacement.end());
   Splice(file, *code, lengthPosition, *method - lengthPosition + *piece + original.size(), bytes);
+  return true;
+}
+
+bool ReplaceInSprite(Bytes& file, uint16_t spriteId, std::span<const uint8_t> original,
+                     std::span<const uint8_t> replacement) {
+  const auto sprite = FindSprite(file, spriteId);
+  if (!sprite) {
+    return false;
+  }
+  const auto position =
+      FindOnce(std::span<const uint8_t>(file.data() + sprite->begin, sprite->end - sprite->begin), original);
+  if (!position) {
+    return false;
+  }
+  Splice(file, *sprite, sprite->begin + *position, original.size(), Bytes(replacement.begin(), replacement.end()));
   return true;
 }
 

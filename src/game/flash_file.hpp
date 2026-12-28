@@ -36,6 +36,12 @@ bool ReplaceMethodStart(Bytes& file, std::span<const uint8_t> original, std::spa
 bool ReplaceInMethod(Bytes& file, std::span<const uint8_t> start, std::span<const uint8_t> original,
                      std::span<const uint8_t> replacement);
 
+// Cambia un trozo de la línea de tiempo de un símbolo del escenario (un "sprite"),
+// por ejemplo para colocar en él un objeto más. `original` son etiquetas completas
+// que deben aparecer una sola vez dentro del símbolo; `replacement` puede medir distinto.
+bool ReplaceInSprite(Bytes& file, uint16_t spriteId, std::span<const uint8_t> original,
+                     std::span<const uint8_t> replacement);
+
 // Cambia unos bytes por otros de la misma longitud. Deben aparecer una sola vez.
 bool ReplaceBytes(Bytes& file, std::span<const uint8_t> original, std::span<const uint8_t> replacement);
 
