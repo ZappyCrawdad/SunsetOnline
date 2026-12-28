@@ -34,6 +34,13 @@ void SetPeers(uint64_t mySteamId, uint32_t myRealIp, const std::vector<Peer>& pe
 
 bool IsPeer(uint64_t steamId);
 
+// --- Mensajes propios del mod entre las PCs de la sala --------------------------
+// Cada tema (topic) es un número; quien se apunta recibe los mensajes de ese tema.
+// El aviso llega desde el hilo del túnel, no desde el del juego.
+using MessageFn = void (*)(uint64_t from, const uint8_t* data, size_t size);
+void OnMessage(uint8_t topic, MessageFn fn);
+void SendToAll(uint8_t topic, const void* data, size_t size);
+
 // La IP inventada de un jugador, como texto ("10.77.12.34").
 std::string FakeIpText(uint64_t steamId);
 

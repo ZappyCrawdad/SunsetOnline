@@ -4,10 +4,13 @@
 #include "core/log.hpp"
 #include "game/session.hpp"
 #include "mod/frame_events.hpp"
+#include "mod/steam_tunnel.hpp"
 
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cstddef>
+#include <cstring>
 #include <map>
 
 namespace so::challenge_loading {
@@ -50,11 +53,21 @@ constexpr auto kMissingPatience = 3s;  // Sin noticias del desafío: lo quitaron
 
 using UpdateFn = void (*)(void* tracker, float seconds);
 using AdvanceFn = void (*)(void* tracker);
+
+// Mismos bytes que esperamos al inicio de AdvanceToPrompt.
+constexpr std::array<uint8_t, 11> kAdvanceExpected{
+    0x48, 0x81, 0xEC, 0x48, 0x02, 0x00, 0x00,  // sub rsp, 0x248
+    0x80, 0x79, 0x49, 0x00,                    // cmp byte [rcx+0x49], 0
+};
+constexpr uint8_t kArrivedTopic = 1;  // Mensaje del mod: "llegué al punto de inicio del desafío".
 using DeactivateFn = void (*)(void* ui, float delay, bool force);
 
 uintptr_t g_exeBase = 0;
 bool g_hooked = false;
 UpdateFn g_originalUpdate = nullptr;
+bool g_advanceHooked = false;
+AdvanceFn g_originalAdvance = nullptr;
+std::atomic<uint32_t> g_arrived{0};  // Desafío al que otro jugador ya llegó (0 = ninguno).
 
 // Todo esto se usa solo en el hilo del juego.
 // Cada desafío que está en marcha (los demás están en la fase 0 y no nos importan).
@@ -130,14 +143,39 @@ void UpdateDetour(void* tracker, float seconds) {
   // Anfitrión: si lo eligió otro jugador, el aviso "ya llegó al punto de
   // inicio" solo ocurre en su PC y aquí el desafío se queda esperando. Lo
   // hacemos nosotros, igual que lo haría ese aviso.
-  if (phase == kPhaseTravel && !w.pushed && now - w.since > kTravelPatience && IsInCharge(tracker)) {
+  const uint32_t id = Field<uint32_t>(tracker, kChallengeIdOffset);
+  const bool otherArrived = g_arrived.load() == id;
+  if (phase == kPhaseTravel && !w.pushed && (otherArrived || now - w.since > kTravelPatience) && IsInCharge(tracker)) {
     w.pushed = true;
-    log::Info("[Desafío] El desafío sigue esperando a que el jugador llegue; paso a \"Aceptar / Rechazar\"");
+    log::Info(otherArrived ? "[Desafío] El otro jugador ya llegó al punto de inicio; paso a \"Aceptar / Rechazar\""
+                           : "[Desafío] El desafío sigue esperando a que el jugador llegue; paso a \"Aceptar / Rechazar\"");
     reinterpret_cast<AdvanceFn>(g_exeBase + kAdvanceToPromptRva)(tracker);
+  }
+  if (phase != kPhaseTravel && otherArrived) {
+    g_arrived = 0;
   }
 
   if (phase == 0 && holds <= 0) {
     g_watched.erase(found);
+  }
+}
+
+// El juego llama a esto cuando el jugador llegó al punto de inicio. En el
+// invitado no sirve (no manda sobre el desafío), así que se lo contamos al anfitrión.
+void AdvanceDetour(void* tracker) {
+  if (game::session::IsGuest(g_exeBase) && !IsInCharge(tracker)) {
+    const uint32_t id = Field<uint32_t>(tracker, kChallengeIdOffset);
+    log::Info("[Desafío] Llegué al punto de inicio del desafío {:X}; aviso al anfitrión", id);
+    steam_tunnel::SendToAll(kArrivedTopic, &id, sizeof(id));
+  }
+  g_originalAdvance(tracker);
+}
+
+void OnArrived(uint64_t, const uint8_t* data, size_t size) {
+  if (size == sizeof(uint32_t)) {
+    uint32_t id = 0;
+    std::memcpy(&id, data, sizeof(id));
+    g_arrived = id;
   }
 }
 
@@ -164,12 +202,17 @@ void OnFrame() {
 void Init(uintptr_t exeBase) {
   g_exeBase = exeBase;
   frame_events::Subscribe(&OnFrame);
+  steam_tunnel::OnMessage(kArrivedTopic, &OnArrived);
 }
 
 void Tick() {
   if (!g_hooked) {
     g_hooked = hook::Install("Desafío", "actualizar el desafío", g_exeBase + kUpdateRva, kUpdateExpected,
                              &UpdateDetour, &g_originalUpdate);
+  }
+  if (!g_advanceHooked) {
+    g_advanceHooked = hook::Install("Desafío", "llegar al inicio del desafío", g_exeBase + kAdvanceToPromptRva,
+                                    kAdvanceExpected, &AdvanceDetour, &g_originalAdvance);
   }
 }
 

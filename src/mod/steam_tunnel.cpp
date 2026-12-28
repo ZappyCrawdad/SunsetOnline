@@ -28,7 +28,7 @@ using namespace std::chrono_literals;
 namespace api = steam::api;
 
 // --- Mensajes del túnel ---------------------------------------------------------
-enum class Kind : uint8_t { Udp = 1, Open = 2, Data = 3, Close = 4, Hello = 5 };
+enum class Kind : uint8_t { Udp = 1, Open = 2, Data = 3, Close = 4, Hello = 5, Mod = 6 };
 constexpr uint8_t kFromOpener = 1;  // Bandera: lo manda quien abrió la conexión TCP.
 
 #pragma pack(push, 1)
@@ -82,6 +82,7 @@ std::map<StreamKey, SOCKET> g_streams;
 std::map<uint16_t, sockaddr_in> g_acceptPortToFake;  // Puerto de nuestra conexión -> quién la abrió.
 std::map<SOCKET, sockaddr_in> g_peerNames;           // Socket del juego -> con quién cree hablar.
 uint32_t g_nextStream = 1;
+std::array<std::atomic<MessageFn>, 256> g_listeners{};
 
 // --- Funciones originales -----------------------------------------------------------
 using SendToFn = int(WSAAPI*)(SOCKET, const char*, int, int, const sockaddr*, int);
@@ -406,6 +407,11 @@ void HandleFrame(uint64_t from, uint8_t* data, uint32_t size) {
       return;
     case Kind::Hello:
       return;
+    case Kind::Mod:
+      if (const MessageFn fn = g_listeners[h.flags].load()) {
+        fn(peer->id, payload, payloadSize);
+      }
+      return;
   }
 }
 
@@ -593,6 +599,22 @@ void SetPeers(uint64_t mySteamId, uint32_t myRealIp, const std::vector<Peer>& pe
   }
   g_peers = std::move(next);
   g_active = !g_peers.empty();
+}
+
+void OnMessage(uint8_t topic, MessageFn fn) { g_listeners[topic] = fn; }
+
+void SendToAll(uint8_t topic, const void* data, size_t size) {
+  std::vector<uint64_t> peers;
+  {
+    std::lock_guard lock(g_mutex);
+    for (const PeerInfo& p : g_peers) {
+      peers.push_back(p.id);
+    }
+  }
+  const Header h{Kind::Mod, topic, 0, 0, 0};
+  for (const uint64_t id : peers) {
+    SendFrame(id, h, data, size, true, kTcpChannel);
+  }
 }
 
 bool IsPeer(uint64_t steamId) {
