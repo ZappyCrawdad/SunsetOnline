@@ -11,7 +11,7 @@
 
 namespace so::game::pause_menu_patch {
 
-// Agrega la pestaña al final de la barra de arriba (pauseshell.gfx).
+// Agrega la pestaña a la barra de arriba, a la derecha de Marcadores (pauseshell.gfx).
 bool AddChaosSquadTab(flash::Bytes& pauseShell);
 
 // Prepara la pantalla de Pelotón Caos (multiplayer.gfx):
@@ -20,8 +20,8 @@ bool AddChaosSquadTab(flash::Bytes& pauseShell);
 //  - No exige la conexión de Xbox: el mod usa la red local o Steam.
 bool AdaptChaosSquadScreen(flash::Bytes& chaosScreen);
 
-// La imagen de fondo de esa pantalla: usa `texturePath` (de 1920x1080) a pantalla
-// completa en vez del dibujo de la derecha.
+// La imagen de esa pantalla: usa `texturePath` (de 1920x1080, con transparencia) en
+// vez del dibujo de la derecha.
 bool UseBackground(flash::Bytes& chaosScreen, std::string_view texturePath);
 
 }  // namespace so::game::pause_menu_patch

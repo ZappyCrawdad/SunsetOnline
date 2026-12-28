@@ -2,7 +2,7 @@
 
 Mod para intentar devolver el multijugador (Chaos Squad) a Sunset Overdrive en Steam PC.
 
-**Versión 0.81.0: multijugador LAN funcionando entre dos PCs, y Chaos Squad jugable en una PC** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
+**Versión 0.82.0: multijugador LAN funcionando entre dos PCs, y Chaos Squad jugable en una PC** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
 (`SunsetOnline.log`), el mod puede usar las funciones de LAN del juego según `lan_role` en el
 `.ini`. En `commandline.txt` hacen falta `-lan` y `-cryptography none` en **todas** las PCs
 (el cifrado de fábrica usaba una clave del servicio en línea, que ya no existe):
@@ -154,10 +154,11 @@ De la 0.37 a la 0.41 el mod rellenaba la ronda a mano; eso queda solo como plan 
 
 La tabla de puntuación se cierra con B en el control y, desde la 0.80, con Esc (`riot_menu_patch.cpp`; falta probarlo).
 
-**Pestaña "Pelotón Caos" en la pausa (0.81, falta probarla):** la pantalla de Xbox seguía en el juego, sin la pestaña que la
-abre. `chaos_tab.cpp` la devuelve y sirve para pasar de la campaña a Pelotón Caos y al revés. Su imagen de fondo es
+**Pestaña "Pelotón Caos" en la pausa (visible desde la 0.81; falta probar el cambio de modo):** la pantalla de Xbox seguía en el juego, sin la pestaña que la
+abre. `chaos_tab.cpp` la devuelve y sirve para pasar de la campaña a Pelotón Caos y al revés. Su imagen es
 opcional: `chaos_squad_fondo.bc7`, junto al mod, creada con `tools/make_background.py`.
 En la 0.80 la pestaña no se veía: la barra no crea sus botones, usa los 6 que trae dibujados. La 0.81 le coloca el séptimo.
+En la 0.82 queda a la derecha de Marcadores y la imagen es un póster que no tapa la pantalla.
 
 <p align="center"><img src="docs/img/separador.webp" alt="" width="100%"></p>
 

@@ -16,14 +16,12 @@ constexpr std::array<uint8_t, 43> kShellStart{
     0x01, 0xF0, 0x7D, 0xD0, 0x5D, 0x48, 0x4A, 0x48, 0x00, 0x68, 0xB6, 0x07, 0xF0, 0x7E, 0xD0, 0x5D, 0x95, 0x02,
     0x4A, 0x95, 0x02, 0x00, 0x68, 0xB8, 0x07,
 };
-// La última pestaña: _headerInfo[5] = {label: Localize("TITLE_OPTIONS"), icon: "options", reference: "options", ...}
-constexpr std::array<uint8_t, 57> kOptionsTab{
-    0xF0, 0xB3, 0x01, 0xD0, 0x66, 0xAD, 0x07, 0x24, 0x05, 0x2C, 0x8F, 0x0A, 0xF0, 0xB3, 0x01, 0x5D, 0xBC, 0x03,
-    0x2C, 0xB3, 0x23, 0x46, 0xBC, 0x03, 0x01, 0x2C, 0xA4, 0x0D, 0x2C, 0xD1, 0x0A, 0x2C, 0xFC, 0x15, 0x2C, 0xD1,
-    0x0A, 0x2C, 0xAD, 0x23, 0xF0, 0xB6, 0x01, 0x24, 0x00, 0x2C, 0x81, 0x22, 0xF0, 0xB7, 0x01, 0x27, 0x55, 0x05,
-    0x61, 0xD8, 0x0F,
-};
-constexpr uint8_t kChaosTabIndex = 6;
+// Cómo empieza cada pestaña: `_headerInfo[número] = ...`. La nuestra toma el lugar de
+// "Guardar y cargar" (queda a la derecha de Marcadores) y las dos últimas se recorren.
+constexpr uint8_t kChaosTabIndex = 4;
+constexpr uint8_t kSaveLoadTabIndex = 4;
+constexpr uint8_t kOptionsTabIndex = 5;
+constexpr std::array<uint8_t, 7> TabStart(uint8_t index) { return {0xD0, 0x66, 0xAD, 0x07, 0x24, index, 0x2C}; }
 
 // Lo que cambia en la pestaña nueva: el texto, el icono y la pantalla que abre.
 constexpr std::array<std::string_view, 3> kChaosTabTexts{"BUTTON_CHAOSSQUAD", "multiplayer", "pauseMultiplayer"};
@@ -76,18 +74,26 @@ constexpr std::array<uint8_t, 7> kHeroesImage{0x2C, 0xC0, 0x0C, 0xD0, 0x66, 0xE9
 constexpr std::array<uint8_t, 4> kBackgroundClip{0xD0, 0x66, 0xE9, 0x04};                  // this.bg_image
 constexpr std::array<uint8_t, 9> kMoveToLeft{0xD0, 0x66, 0xE9, 0x04, 0x24, 0x00, 0x61, 0xFD, 0x06};  // bg_image.x = 0
 
+// El resplandor que aparece un momento antes de la imagen tiene la silueta del dibujo de
+// Marcadores. Con otra imagen no encaja, así que se coloca fuera de la pantalla (x = 3000).
+constexpr uint16_t kChaosScreenSprite = 22;
+constexpr std::array<uint8_t, 31> kGlow{
+    0xBF, 0x11, 0x1A, 0x00, 0x00, 0x00, 0x2E, 0x20, 0x03, 0x00, 0x05, 0x00, 0x1E, 0xD1, 0x53, 0xFF, 0x60, 0x69, 0x00, 0x40, 0x10, 0x00, 0x00, 0x62, 0x67, 0x5F, 0x67, 0x6C, 0x6F, 0x77, 0x00};
+constexpr std::array<uint8_t, 32> kGlowOutside{
+    0xBF, 0x11, 0x1A, 0x00, 0x00, 0x00, 0x2E, 0x20, 0x03, 0x00, 0x05, 0x00, 0x22, 0xEA, 0x60, 0xFF, 0xF6, 0x00, 0x69, 0x00, 0x40, 0x10, 0x00, 0x00, 0x62, 0x67, 0x5F, 0x67, 0x6C, 0x6F, 0x77, 0x00};
+
 void Append(Bytes& out, std::span<const uint8_t> bytes) { out.insert(out.end(), bytes.begin(), bytes.end()); }
 
-// La misma instrucción que arma la pestaña de opciones, con nuestros textos.
+// La misma instrucción que arma las demás pestañas, con nuestros textos.
 Bytes BuildChaosTab(uint32_t firstText) {
-  constexpr std::array<uint8_t, 13> kTabAndLabel{0xD0, 0x66, 0xAD, 0x07, 0x24, kChaosTabIndex, 0x2C,
-                                                 0x8F, 0x0A, 0x5D, 0xBC, 0x03, 0x2C};
+  constexpr std::array<uint8_t, 6> kLabel{0x8F, 0x0A, 0x5D, 0xBC, 0x03, 0x2C};
   constexpr std::array<uint8_t, 8> kLocalizeAndIcon{0x46, 0xBC, 0x03, 0x01, 0x2C, 0xA4, 0x0D, 0x2C};
   constexpr std::array<uint8_t, 4> kReference{0x2C, 0xFC, 0x15, 0x2C};
   constexpr std::array<uint8_t, 14> kRest{0x2C, 0xAD, 0x23, 0x24, 0x00, 0x2C, 0x81,
                                           0x22, 0x27, 0x55, 0x05, 0x61, 0xD8, 0x0F};
   Bytes code;
-  Append(code, kTabAndLabel);
+  Append(code, TabStart(kChaosTabIndex));
+  Append(code, kLabel);
   flash::AppendNumber(code, firstText);
   Append(code, kLocalizeAndIcon);
   flash::AppendNumber(code, firstText + 1);
@@ -112,9 +118,12 @@ bool AddChaosSquadTab(Bytes& pauseShell) {
   if (!firstText) {
     return false;
   }
-  Bytes tabs(kOptionsTab.begin(), kOptionsTab.end());
-  Append(tabs, BuildChaosTab(*firstText));
-  if (!flash::ReplaceInMethod(patched, kShellStart, kOptionsTab, tabs) || !AddTabButton(patched)) {
+  Bytes chaosAndSaveLoad = BuildChaosTab(*firstText);
+  Append(chaosAndSaveLoad, TabStart(kSaveLoadTabIndex + 1));
+  // Primero la última: así nunca hay dos pestañas con el mismo número.
+  if (!flash::ReplaceInMethod(patched, kShellStart, TabStart(kOptionsTabIndex), TabStart(kOptionsTabIndex + 1)) ||
+      !flash::ReplaceInMethod(patched, kShellStart, TabStart(kSaveLoadTabIndex), chaosAndSaveLoad) ||
+      !AddTabButton(patched)) {
     return false;
   }
   pauseShell = std::move(patched);
@@ -143,7 +152,8 @@ bool UseBackground(Bytes& chaosScreen, std::string_view texturePath) {
   Bytes intro(kIntroStart.begin(), kIntroStart.end());
   Append(intro, kMoveToLeft);
   if (!flash::ReplaceInMethod(patched, kIntroStart, kHeroesImage, image) ||
-      !flash::ReplaceMethodStart(patched, kIntroStart, intro)) {
+      !flash::ReplaceMethodStart(patched, kIntroStart, intro) ||
+      !flash::ReplaceInSprite(patched, kChaosScreenSprite, kGlow, kGlowOutside)) {
     return false;
   }
   chaosScreen = std::move(patched);
