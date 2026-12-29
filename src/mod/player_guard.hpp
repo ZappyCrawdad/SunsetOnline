@@ -18,12 +18,12 @@ namespace so::player_guard {
 // Matriz 4x4 del juego: los números 12, 13 y 14 son la posición x, y, z.
 using Matrix = std::array<float, 16>;
 
-// HeroWarpProcessor::Warp(procesador, matriz, bandera, acompañante, número): el
+// HeroWarpProcessor::Warp(procesador, matriz, banderas, acompañante, número): el
 // paso final de los teletransportes que piden los guiones de las misiones.
 extern const uintptr_t kWarpRva;
 extern const std::array<uint8_t, 10> kWarpExpected;
-void WarpDetour(void* processor, const Matrix* where, bool flag, void* attachedTo, uint32_t extra);
-extern void (*g_originalWarp)(void*, const Matrix*, bool, void*, uint32_t);
+void WarpDetour(void* processor, const Matrix* where, uint8_t flags, void* attachedTo, uint32_t extra);
+extern void (*g_originalWarp)(void*, const Matrix*, uint8_t, void*, uint32_t);
 
 void Init(uintptr_t exeBase);
 

@@ -2,7 +2,7 @@
 
 Mod para intentar devolver el multijugador (Chaos Squad) a Sunset Overdrive en Steam PC.
 
-**Versión 0.94.0: multijugador LAN funcionando entre dos PCs, y Chaos Squad jugable en una PC** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
+**Versión 0.95.0: multijugador LAN funcionando entre dos PCs, y Chaos Squad jugable en una PC** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
 (`SunsetOnline.log`), el mod puede usar las funciones de LAN del juego según `lan_role` en el
 `.ini`. En `commandline.txt` hacen falta `-lan` y `-cryptography none` en **todas** las PCs
 (el cifrado de fábrica usaba una clave del servicio en línea, que ya no existe):
@@ -92,6 +92,13 @@ anfitrión. La 0.57 (`guest_exit.cpp`) hace que el invitado abandone la sesión;
 
 Al abrir un desafío, todas las PCs ponen la pantalla de carga, y se quita al abrirse la ventana
 "Aceptar / Rechazar", que solo sale en una. La 0.58 (`challenge_loading.cpp`) la quita también en la del invitado.
+
+### Viaje rápido por separado
+
+El juego hace el viaje rápido volviendo a cargar la ciudad, y con más de un jugador eso se llevaba a todos al mismo
+sitio. `fast_travel.cpp` retira esa petición y mueve solo al personaje de quien viajó, con el teletransporte del propio
+juego. La pantalla de carga sale solo en su PC. En solitario el viaje es el original. Si había una misión en marcha, no
+se cancela, porque los demás pueden seguir jugándola. La idea de usar ese teletransporte viene de Sunset Overdrive Reborn.
 
 ### Pendientes
 

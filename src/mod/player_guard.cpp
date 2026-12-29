@@ -20,7 +20,7 @@ const std::array<uint8_t, 10> kWarpExpected{
     0x41, 0x56,        // push r14
     0x41, 0x57,        // push r15
 };
-void (*g_originalWarp)(void*, const Matrix*, bool, void*, uint32_t) = nullptr;
+void (*g_originalWarp)(void*, const Matrix*, uint8_t, void*, uint32_t) = nullptr;
 
 namespace {
 
@@ -104,7 +104,7 @@ bool WarpToSpawn(void* actor) {
   }
   Matrix where = g_spawn;
   where[13] += kRescueHeight;
-  g_originalWarp(processor, &where, false, nullptr, 0);
+  g_originalWarp(processor, &where, 0, nullptr, 0);
   g_hasLast = false;
   return true;
 }
@@ -154,7 +154,7 @@ void OnSpawn(const Matrix& where) {
   g_reports = 0;
 }
 
-void WarpDetour(void* processor, const Matrix* where, bool flag, void* attachedTo, uint32_t extra) {
+void WarpDetour(void* processor, const Matrix* where, uint8_t flags, void* attachedTo, uint32_t extra) {
   void* callers[4] = {};
   RtlCaptureStackBackTrace(1, 4, callers, nullptr);
   auto rva = [&](int i) { return callers[i] ? reinterpret_cast<uintptr_t>(callers[i]) - g_exeBase : 0; };
@@ -163,7 +163,7 @@ void WarpDetour(void* processor, const Matrix* where, bool flag, void* attachedT
   log::Info("[Jugador] Teletransporte a ({:.1f}, {:.1f}, {:.1f}){} | pedido desde +0x{:X}, +0x{:X}, +0x{:X}, +0x{:X}", target[0],
             target[1], target[2], blocked ? " IGNORADO: es el centro del mapa" : "", rva(0), rva(1), rva(2), rva(3));
   if (!blocked) {
-    g_originalWarp(processor, where, flag, attachedTo, extra);
+    g_originalWarp(processor, where, flags, attachedTo, extra);
   }
 }
 
