@@ -374,6 +374,29 @@ std::vector<uint8_t> BuildNullFlagsFix(uintptr_t address) {
   return InstallCave(address, kNullFlagsExpected.size(), cave);
 }
 
+// Fix 14: "Cargar partida" lee la descripción de cada partida guardada. Si a una
+// le falta esa parte, el lector queda sin datos (puntero nulo) y el juego se
+// cerraba al leer de él. Ahora devuelve 0: el juego ve que no es una
+// descripción válida y se salta esa partida.
+constexpr uint32_t kSaveHeaderReadRva = 0x1E41B60;
+constexpr uint32_t kSaveHeaderReadResumeRva = 0x1E41B69;
+constexpr std::array<uint8_t, 9> kSaveHeaderReadExpected{
+    0x48, 0x83, 0xEC, 0x28,  // sub rsp, 0x28
+    0x48, 0x8B, 0x01,        // mov rax, [rcx]
+    0x8B, 0x10,              // mov edx, [rax]
+};
+
+std::vector<uint8_t> BuildSaveHeaderReadFix(uintptr_t address) {
+  const uintptr_t base = address - kSaveHeaderReadRva;
+  std::vector<uint8_t> cave{0x48, 0x8B, 0x01,  // mov rax, [rcx]
+                            0x48, 0x85, 0xC0,  // test rax, rax
+                            0x75, 0x01,        // jnz: hay datos, seguir normal
+                            0xC3};             // ret: sin datos, devolver 0 (rax ya es 0)
+  cave.insert(cave.end(), kSaveHeaderReadExpected.begin(), kSaveHeaderReadExpected.end());
+  AppendAbsoluteJump(cave, base + kSaveHeaderReadResumeRva);
+  return InstallCave(address, kSaveHeaderReadExpected.size(), cave);
+}
+
 const std::array kFixes{
     Fix{"enviar solo los trozos de misión que caben en el mensaje (+0x124CB4B)", kChunkIndexRva,
         kChunkIndexExpected, &BuildChunkIndexFix},
@@ -401,6 +424,8 @@ const std::array kFixes{
         kSceneTrackExpected, &BuildSceneTrackFix},
     Fix{"no leer un objeto que ya no existe al cerrar los resultados (+0x33EE00)", kNullFlagsRva,
         kNullFlagsExpected, &BuildNullFlagsFix},
+    Fix{"no cerrar al listar una partida guardada incompleta (+0x1E41B67)", kSaveHeaderReadRva,
+        kSaveHeaderReadExpected, &BuildSaveHeaderReadFix},
 };
 
 constexpr int kCryptoCheckTicks = 20;  // Unos 10 s.

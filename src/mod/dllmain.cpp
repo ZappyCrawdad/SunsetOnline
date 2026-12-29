@@ -19,6 +19,7 @@
 #include "mod/code_gate.hpp"
 #include "mod/game_fixes.hpp"
 #include "mod/guest_exit.hpp"
+#include "mod/hero_look.hpp"
 #include "mod/message_queues.hpp"
 #include "mod/hang_watcher.hpp"
 #include "mod/lan_experiment.hpp"
@@ -252,6 +253,7 @@ DWORD WINAPI ModMain(LPVOID self) {
   so::cinematic_sync::Init(exe->base);
   so::cinematic_watch::Init(exe->base);
   so::guest_exit::Init(exe->base);
+  so::hero_look::Init(exe->base);
   so::message_queues::Init(exe->base);
 
   // Arreglos de errores del juego en red: siempre activos, solo tocan código conocido.
@@ -320,6 +322,7 @@ DWORD WINAPI ModMain(LPVOID self) {
       so::cinematic_watch::Tick();
       so::frame_events::Tick();
       so::guest_exit::Tick();
+      so::hero_look::Tick();
       so::message_queues::Tick();
     }
     if (globals) {
