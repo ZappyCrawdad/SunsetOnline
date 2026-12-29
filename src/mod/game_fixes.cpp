@@ -306,31 +306,25 @@ std::vector<uint8_t> BuildAnimModelFix(uintptr_t address) {
   return InstallCave(address, kAnimModelExpected.size(), cave);
 }
 
-// 11) Al terminar un desafío y volver a la base, el invitado se cerraba al
-// pedir un objeto nuevo a una lista de objetos libres (Sunset.exe+0x1817341):
-// la lista estaba dañada (un valor que no es una dirección, 0x8000000080000000).
-// Arreglo: si el primero de la lista no parece una dirección válida, vaciamos
-// la lista y seguimos por el camino que el juego ya usa cuando está vacía.
-constexpr uint32_t kFreeListRva = 0x181731F;
-constexpr uint32_t kFreeListPopRva = 0x1817341;
-constexpr uint32_t kFreeListEmptyRva = 0x1817324;
-constexpr std::array<uint8_t, 5> kFreeListExpected{
-    0x48, 0x85, 0xDB,  // test rbx, rbx   (rbx = primero de la lista, r10 = la lista)
-    0x75, 0x1D,        // jnz +0x1D       (hay uno: sacarlo)
+// 11) Cuando no hay sitio para un objeto nuevo, el juego pide borrar "nada"
+// (rcx nulo) y se cerraba (Sunset.exe+0x181CCE0). Si es nulo no hay nada que
+// borrar: respondemos "hecho". La causa más común la repara mod/actor_pool.
+constexpr uint32_t kRemoveActorRva = 0x17F0700;
+constexpr uint32_t kRemoveActorResumeRva = 0x17F0707;
+constexpr std::array<uint8_t, 7> kRemoveActorExpected{
+    0x48, 0x83, 0xEC, 0x28,  // sub rsp, 0x28
+    0x48, 0x8B, 0xD1,        // mov rdx, rcx
 };
 
-std::vector<uint8_t> BuildFreeListFix(uintptr_t address) {
-  const uintptr_t base = address - kFreeListRva;
-  std::vector<uint8_t> cave{0x48, 0x85, 0xDB,         // test rbx, rbx
-                            0x74, 0x24,               // jz al "lista vacía"
-                            0x48, 0x89, 0xD8,         // mov rax, rbx
-                            0x48, 0xC1, 0xE8, 0x2F,   // shr rax, 47 (las direcciones de Windows caben en 47 bits)
-                            0x75, 0x0E};              // jnz al "dañada"
-  AppendAbsoluteJump(cave, base + kFreeListPopRva);  // Bien: seguir normal.
-  cave.insert(cave.end(), {0x49, 0xC7, 0x82, 0x98, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,  // mov qword [r10+0x898], 0
-                           0x31, 0xDB});                                                    // xor ebx, ebx
-  AppendAbsoluteJump(cave, base + kFreeListEmptyRva);  // Lista vacía.
-  return InstallCave(address, kFreeListExpected.size(), cave);
+std::vector<uint8_t> BuildRemoveActorFix(uintptr_t address) {
+  const uintptr_t base = address - kRemoveActorRva;
+  std::vector<uint8_t> cave{0x48, 0x85, 0xC9,  // test rcx, rcx
+                            0x75, 0x03,        // jnz: existe, seguir normal
+                            0xB0, 0x01,        // mov al, 1
+                            0xC3};             // ret
+  cave.insert(cave.end(), kRemoveActorExpected.begin(), kRemoveActorExpected.end());
+  AppendAbsoluteJump(cave, base + kRemoveActorResumeRva);
+  return InstallCave(address, kRemoveActorExpected.size(), cave);
 }
 
 // Fix 12: al empezar una escena (por ejemplo la Defensa Nocturna) el invitado
@@ -443,8 +437,8 @@ const std::array kFixes{
         &BuildUiForwardFix},
     Fix{"no cerrar si el modelo de un personaje aún no cargó (+0x1806841)", kAnimModelRva, kAnimModelExpected,
         &BuildAnimModelFix},
-    Fix{"no usar una lista de objetos libres dañada al volver de un desafío (+0x1817341)", kFreeListRva,
-        kFreeListExpected, &BuildFreeListFix},
+    Fix{"no borrar un objeto que no se pudo crear (+0x181CCE0)", kRemoveActorRva, kRemoveActorExpected,
+        &BuildRemoveActorFix},
     Fix{"no animar una pista de escena sin datos, que cerraba al invitado (+0x199F600)", kSceneTrackRva,
         kSceneTrackExpected, &BuildSceneTrackFix},
     Fix{"no leer un objeto que ya no existe al cerrar los resultados (+0x33EE00)", kNullFlagsRva,

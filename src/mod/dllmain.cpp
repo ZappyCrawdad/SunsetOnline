@@ -9,6 +9,7 @@
 #include "core/winsock_spy.hpp"
 #include "game/game_info.hpp"
 #include "core/instance.hpp"
+#include "mod/actor_pool.hpp"
 #include "mod/black_screen.hpp"
 #include "mod/challenge_loading.hpp"
 #include "mod/cinematic_sync.hpp"
@@ -260,6 +261,7 @@ DWORD WINAPI ModMain(LPVOID self) {
 
   so::CodeGate codeGate(*exe);
   so::frame_events::Init(exe->base);
+  so::actor_pool::Init(exe->base);
   so::black_screen::Init(exe->base);
   so::challenge_loading::Init(exe->base);
   so::cinematic_sync::Init(exe->base);
@@ -333,6 +335,7 @@ DWORD WINAPI ModMain(LPVOID self) {
       chaos.Tick();
       so::chaos_tab::Tick();
       so::menu_files::Tick();
+      so::actor_pool::Tick();
       so::black_screen::Tick();
       so::challenge_loading::Tick();
       so::cinematic_sync::Tick();

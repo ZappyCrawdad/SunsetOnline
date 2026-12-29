@@ -1,6 +1,6 @@
 # Pendientes
 
-Actualizado con la versión 0.96.1.
+Actualizado con la versión 0.96.2.
 
 ## Por programar
 
@@ -28,6 +28,7 @@ Actualizado con la versión 0.96.1.
 - [ ] Guardar a mano en la campaña después de salir de Chaos Squad, sin que se cierre el juego (0.93).
 
 ### Dos PCs
+- [ ] Jugar un rato largo como invitado sin que el juego se cierre (lista de objetos, 0.96.2). Si el registro dice `[Objetos]`, buscar qué escribe sobre los huecos libres.
 - [x] Viaje rápido por separado (0.95).
 - [ ] Una ronda completa de Chaos Squad: Defensa Nocturna, premio final, votación y que la segunda ronda empiece (0.96).
 - [ ] Recolectar puntos: ¿cuentan los que recoge la PC 2? (el log del anfitrión lo apunta con `[Recolectar]`).
