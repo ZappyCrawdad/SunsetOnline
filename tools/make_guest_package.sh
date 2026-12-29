@@ -21,6 +21,7 @@ mkdir "$work/$name"
 cp "$root"/dist/{XInput9_1_0.dll,SunsetOnline.dll,SunsetOnline.ini} "$root/THIRD-PARTY-NOTICES.md" "$work/$name/"
 set_option lan_role 5
 set_option chaos_squad 1
+set_option carpeta_propia 0  # La carpeta aparte es solo para pruebas.
 
 # BOM y saltos de línea de Windows, para que el Bloc de notas muestre bien los acentos.
 { printf '\xEF\xBB\xBF'; sed "s/@VERSION@/$version/g; s/\$/\r/" "$root/tools/guest_package/LEEME.txt"; } > "$work/$name/LEEME.txt"

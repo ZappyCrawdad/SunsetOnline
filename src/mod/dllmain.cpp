@@ -214,7 +214,7 @@ DWORD WINAPI ModMain(LPVOID self) {
   if (cfg.ownSaves) {
     so::own_saves::Init(*exe, dir);
   } else {
-    so::log::Warn("[Partidas] carpeta_propia = 0: el juego usa tu partida original");
+    so::log::Info("[Partidas] El juego usa tu partida normal (carpeta_propia = 0)");
   }
 
   // Prueba del buscador: si encuentra este texto, sabemos que funciona.

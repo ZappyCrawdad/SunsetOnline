@@ -16,8 +16,8 @@ struct Config {
   bool watchNetwork = true;      // Vigilar el estado de la red del juego.
   bool spySockets = true;        // Apuntar lo que el juego hace con la red (sockets).
 
-  // Usar una carpeta de partidas propia y no tocar la original (ver mod/own_saves.hpp).
-  bool ownSaves = true;
+  // Solo para pruebas: guardar aparte y no tocar la partida normal (ver mod/own_saves.hpp).
+  bool ownSaves = false;
 
   // Experimental: al llegar al menú principal, pasar al menú de desarrolladores
   // (ModeDebugFrontend), que es donde vive el lanzador de -auto_network_game.

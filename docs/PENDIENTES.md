@@ -1,6 +1,6 @@
 # Pendientes
 
-Actualizado con la versión 0.96.0.
+Actualizado con la versión 0.96.1.
 
 ## Por programar
 
@@ -24,7 +24,7 @@ Actualizado con la versión 0.96.0.
 - [ ] El menú principal: "Distrito del Caos" y "En grupo" cambian al pulsarlas, y "Salir" se ve (0.96).
 - [ ] Cambiar entre anfitrión e invitado y entrar a la partida (0.96).
 - [ ] Los distritos 2, 3 y 4 de Chaos Squad (0.96).
-- [ ] La partida se guarda en `SunsetOnline_perfil` y la original no cambia (0.96).
+- [ ] En la copia de prueba (`carpeta_propia=1`), la partida se guarda en `SunsetOnline_perfil` y la normal no cambia (0.96).
 - [ ] Guardar a mano en la campaña después de salir de Chaos Squad, sin que se cierre el juego (0.93).
 
 ### Dos PCs

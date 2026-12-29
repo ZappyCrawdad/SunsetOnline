@@ -1,6 +1,6 @@
 #pragma once
 
-// Hace que el juego con el mod use su propia carpeta de partidas.
+// Para pruebas (carpeta_propia=1): el juego con el mod usa su propia carpeta de partidas.
 //
 // El juego guarda en el perfil de Windows (AppData\Local\Sunset\Saves), sin
 // importar en qué carpeta esté instalado. Por eso la copia de pruebas y la original
