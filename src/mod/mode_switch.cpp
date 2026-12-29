@@ -29,22 +29,22 @@ using LobbyUpdateFn = void (*)(void* lobby, float seconds);
 constexpr size_t kLobbyRunningOffset = 0x08;
 constexpr int32_t kLobbyRunning = 4;  // Si no, el estado puede ser el de la vez anterior.
 constexpr size_t kLobbyStateOffset = 0x14;
-constexpr int32_t kLobbyReady = 7;  // Ya leyó las partidas guardadas: se puede empezar.
+constexpr int32_t kLobbyWaiting = 5;  // Ya leyó las partidas guardadas y espera a que el jugador elija.
 
-// StartGame(sala, tipo, aviso): lo mismo que hace "Continuar". El desvío de
+// ContinueLatest(sala): lo mismo que elegir "Continuar". Carga la partida más
+// reciente y, cuando termina, la sala llama sola a StartGame. El desvío de
 // chaos_squad.cpp lo convierte en Pelotón Caos si estaba pedido.
-constexpr uintptr_t kStartGameRva = 0x2BB560;
-using StartGameFn = void (*)(void* lobby, int32_t gameType, bool showPrompt);
-constexpr int32_t kGameTypeCampaign = 0;
+constexpr uintptr_t kContinueLatestRva = 0x2BA370;
+using ContinueLatestFn = void (*)(void* lobby);
 
 constexpr auto kPatience = 20s;        // Si en este tiempo no empezó, que elija el jugador.
-constexpr auto kLoadStarted = 3s;      // La carga del juego ya tuvo que pedir su propia pantalla.
+constexpr auto kLoadStarted = 8s;      // La carga del juego ya tuvo que pedir su propia pantalla.
 constexpr int kMaxLoadingRequests = 3;
 
 enum class Step {
   Idle,
   Leaving,   // Saliendo al menú, o esperando a que se pueda empezar.
-  Starting,  // Ya pedimos empezar; falta que el juego ponga su pantalla de carga.
+  Starting,  // Cargando la partida guardada; falta que el juego ponga su pantalla de carga.
 };
 
 uintptr_t g_exeBase = 0;
@@ -74,21 +74,31 @@ void Finish() {
   loading_screen::Release(g_exeBase);
 }
 
-void GiveUp(const char* where, int32_t lobbyState) {
-  log::Warn("[Cambio] No pude empezar solo ({}, menú en estado {}); que elija el jugador", where, lobbyState);
+int32_t LobbyField(void* lobby, size_t offset) {
+  return *reinterpret_cast<const int32_t*>(static_cast<uint8_t*>(lobby) + offset);
+}
+
+bool IsWaiting(void* lobby) {
+  return LobbyField(lobby, kLobbyRunningOffset) == kLobbyRunning && LobbyField(lobby, kLobbyStateOffset) == kLobbyWaiting;
+}
+
+void GiveUp() {
+  log::Warn("[Cambio] No pude empezar solo (menú en estado {}); que elija el jugador", g_loggedLobbyState);
   chaos_session::TakeSwitch();
   chaos_session::CancelRequest();
   Finish();
 }
 
-bool Expired() { return Clock::now() - g_stepSince > kPatience; }
-
 void StartPending(void* lobby) {
-  const Mode mode = chaos_session::TakeSwitch();
-  if (mode == Mode::None) {
+  if (!chaos_session::SwitchPending()) {
     Finish();  // El jugador se adelantó y eligió él.
     return;
   }
+  reinterpret_cast<ContinueLatestFn>(g_exeBase + kContinueLatestRva)(lobby);
+  if (IsWaiting(lobby)) {
+    return;  // El juego aún no pudo; lo repetimos en el siguiente fotograma.
+  }
+  const Mode mode = chaos_session::TakeSwitch();
   if (mode == Mode::ChaosSquad) {
     chaos_session::Request();
   } else {
@@ -96,7 +106,6 @@ void StartPending(void* lobby) {
   }
   log::Info("[Cambio] Menú listo; empiezo {}", mode == Mode::ChaosSquad ? "Pelotón Caos" : "la campaña");
   Enter(Step::Starting);
-  reinterpret_cast<StartGameFn>(g_exeBase + kStartGameRva)(lobby, kGameTypeCampaign, false);
 }
 
 // Con la carga del juego ya en pantalla, soltamos la nuestra.
@@ -109,11 +118,8 @@ void ReleaseWhenLoading() {
   }
 }
 
-int32_t LobbyField(void* lobby, size_t offset) {
-  return *reinterpret_cast<const int32_t*>(static_cast<uint8_t*>(lobby) + offset);
-}
-
 void LobbyUpdateDetour(void* lobby, float seconds) {
+  const bool wasWaiting = IsWaiting(lobby);
   g_originalLobbyUpdate(lobby, seconds);
   if (g_step == Step::Idle) {
     return;
@@ -123,20 +129,19 @@ void LobbyUpdateDetour(void* lobby, float seconds) {
     g_loggedLobbyState = state;
     log::Info("[Cambio] Menú principal en estado {}", state);
   }
-  if (Expired()) {
-    GiveUp(g_step == Step::Leaving ? "esperando al menú" : "esperando la carga", state);
-  } else if (g_step == Step::Leaving) {
+  if (g_step == Step::Leaving) {
     CoverScreen();
-    if (state == kLobbyReady && LobbyField(lobby, kLobbyRunningOffset) == kLobbyRunning) {
+    // El juego termina de prepararse en el primer fotograma de la espera.
+    if (wasWaiting && IsWaiting(lobby)) {
       StartPending(lobby);
     }
   }
 }
 
-// Solo corre dentro de una partida.
+// Corre siempre: en la partida, en las cargas y en el menú.
 void OnFrame() {
-  if (g_step == Step::Leaving && Expired()) {
-    GiveUp("el juego no salió al menú", -1);
+  if (g_step == Step::Leaving && Clock::now() - g_stepSince > kPatience) {
+    GiveUp();
   } else {
     ReleaseWhenLoading();
   }
