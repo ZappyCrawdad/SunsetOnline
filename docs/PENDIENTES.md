@@ -6,7 +6,8 @@ Actualizado con la versión 0.96.7.
 
 ### Chaos Squad
 - [ ] Defensa Nocturna empezada por el invitado: al perder, los resultados salen hasta que se acaba el tiempo.
-- [ ] "Escort the Scouts" (distrito 2): el anfitrión veía a los exploradores y el invitado no. Es el mismo problema de los NPCs de abajo.
+- [ ] "Escort the Scouts" (distrito 2): los exploradores desaparecieron en las dos PCs y la misión ni falló ni terminó. No es lo mismo que los
+  NPCs de abajo (esos solo faltan en el invitado). Pista: un explorador caído se borra si nadie lo revive a tiempo; al perder a los tres debería fallar.
 - [ ] Cabinas de fotos: entrar a Chaos Squad desde la ciudad, como en Xbox.
 - [ ] Sala original de Chaos Squad ("Chaos Squad Lobby": distritos, pública o privada, invitar). Sigue en el juego
   (`PopupRiotSquadMenuUI`, película `riotSquadMenu`, objeto 0x3C19210; se abre con 0x4E5DA0(popup, 0) y vtbl+0x40), pero nada la
