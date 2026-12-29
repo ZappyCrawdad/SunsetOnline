@@ -16,7 +16,18 @@
 
 #include "core/memory.hpp"
 
+#include <array>
+#include <optional>
+
 namespace so::guest_world {
+
+using Position = std::array<float, 3>;
+
+// Dónde está el jugador de esta PC. Solo desde el hilo del juego.
+std::optional<Position> MyPosition();
+
+// Lo último que dijo el anfitrión, si es reciente (solo llega por Steam, no por LAN).
+std::optional<Position> HostPosition();
 
 void Init(const memory::Module& exe);
 void Tick();

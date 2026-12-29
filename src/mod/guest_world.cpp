@@ -22,7 +22,6 @@ namespace {
 
 using Clock = std::chrono::steady_clock;
 using namespace std::chrono_literals;
-using Position = std::array<float, 3>;
 
 // El cargador del mundo (GameLoadSystem), un objeto global.
 constexpr uintptr_t kLoaderRva = 0x3ADEF80;
@@ -159,14 +158,6 @@ bool IsRealPlace(const Position& p) {
          !(std::abs(p[0]) < 4.0F && std::abs(p[2]) < 4.0F);
 }
 
-std::optional<Position> HostPosition() {
-  std::lock_guard lock(g_mutex);
-  if (g_hostPositionAt == Clock::time_point{} || Clock::now() - g_hostPositionAt > kPositionValidFor) {
-    return std::nullopt;
-  }
-  return g_hostPosition;
-}
-
 void OnPositionMessage(uint64_t, const uint8_t* data, size_t size) {
   Position place;
   if (size != sizeof(place)) {
@@ -185,10 +176,8 @@ void SendMyPosition(Clock::time_point now) {
     return;
   }
   g_nextSend = now + kSendInterval;
-  auto* netGame = GameFunction<void* (*)()>(kGetNetGameRva)();
-  Position place{};
-  if (netGame && GameFunction<bool (*)(void*, float*)>(kFocusRva)(netGame, place.data()) && IsRealPlace(place)) {
-    steam_tunnel::SendToAll(kPositionTopic, place.data(), sizeof(place));
+  if (const auto place = MyPosition()) {
+    steam_tunnel::SendToAll(kPositionTopic, place->data(), sizeof(*place));
   }
 }
 
@@ -325,6 +314,23 @@ void OnFrame() {
 }
 
 }  // namespace
+
+std::optional<Position> MyPosition() {
+  auto* netGame = GameFunction<void* (*)()>(kGetNetGameRva)();
+  Position place{};
+  if (netGame && GameFunction<bool (*)(void*, float*)>(kFocusRva)(netGame, place.data()) && IsRealPlace(place)) {
+    return place;
+  }
+  return std::nullopt;
+}
+
+std::optional<Position> HostPosition() {
+  std::lock_guard lock(g_mutex);
+  if (g_hostPositionAt == Clock::time_point{} || Clock::now() - g_hostPositionAt > kPositionValidFor) {
+    return std::nullopt;
+  }
+  return g_hostPosition;
+}
 
 void Init(const memory::Module& exe) {
   g_exe = exe;

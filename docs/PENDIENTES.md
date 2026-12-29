@@ -1,12 +1,12 @@
 # Pendientes
 
-Actualizado con la versión 0.96.6.
+Actualizado con la versión 0.96.7.
 
 ## Por programar
 
 ### Chaos Squad
 - [ ] Defensa Nocturna empezada por el invitado: al perder, los resultados salen hasta que se acaba el tiempo.
-- [ ] "Escort the Scouts" (distrito 2): los exploradores desaparecen y la misión ni falla ni termina. Falta el registro del anfitrión; desde la 0.96.6 dice si los borró un guion.
+- [ ] "Escort the Scouts" (distrito 2): el anfitrión veía a los exploradores y el invitado no. Es el mismo problema de los NPCs de abajo.
 - [ ] Cabinas de fotos: entrar a Chaos Squad desde la ciudad, como en Xbox.
 - [ ] Sala original de Chaos Squad ("Chaos Squad Lobby": distritos, pública o privada, invitar). Sigue en el juego
   (`PopupRiotSquadMenuUI`, película `riotSquadMenu`, objeto 0x3C19210; se abre con 0x4E5DA0(popup, 0) y vtbl+0x40), pero nada la
@@ -18,7 +18,9 @@ Actualizado con la versión 0.96.6.
 - [ ] Vista aérea que se queda en el invitado al cancelar un desafío: confirmar si sigue pasando y arreglarla.
 - [ ] Objetos de la ciudad que un guion mueve o anima (puertas): el invitado aún no los ve igual.
 - [ ] La posición del anfitrión y los objetos de la ciudad solo viajan por Steam, no en red local.
-- [ ] NPCs que desaparecen en el invitado: comparar en los registros de las dos PCs la línea `[Ciudad] Creados durante la partida`.
+- [ ] NPCs que desaparecen en el invitado. Desde la 0.96.7 el registro del invitado (`[Personas]`, `people_watch.cpp`) dice el motivo:
+  no se pudo crear, lo quitó el anfitrión o esta PC descargó su zona. No hace falta el registro del anfitrión. Dato: el juego
+  ata cada personaje a una zona de la ciudad y solo existe en las PCs que la tienen cargada.
 - [ ] Más de 2 jugadores: nunca se ha intentado.
 - [ ] Misiones de los DLC en grupo.
 - [ ] Posible cierre del invitado si el anfitrión tiene más de 64 misiones completadas (Reborn lo arregló).
