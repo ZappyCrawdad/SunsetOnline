@@ -20,16 +20,32 @@ constexpr size_t kEntryBodyOffset = 0x4;          // Con signo: -1 es "sin elegi
 constexpr uintptr_t kPlayerListRva = 0x3539700;
 constexpr uintptr_t kLocalPlayerRva = 0x12A8F50;  // (lista, &jugador): el de esta PC
 
-// La partida guardada (perfil) y dónde guarda el cuerpo: "CharacterPreference".
+// La partida guardada (perfil). Tiene DOS fichas de personaje: la de la campaña y
+// otra para Chaos Squad. Datos(perfil, campaña) da la de la campaña si se le pide
+// (true) y, si no, la del modo actual. Solo la de la campaña se guarda en el disco.
 constexpr uintptr_t kProfileRva = 0x12012B0;
-constexpr size_t kProfileDataSlot = 0x68 / 8;  // Datos(perfil, 0)
-constexpr size_t kCharacterPreferenceOffset = 0x18;
+constexpr size_t kProfileDataSlot = 0x68 / 8;
+using ProfileDataFn = uint8_t* (*)(void* profile, bool campaign);
+constexpr size_t kCharacterPreferenceOffset = 0x18;  // int32: el cuerpo elegido.
+
+// Al terminar de leer una partida, el juego apunta aquí el cuerpo que va a pedir.
+constexpr uintptr_t kRequestedBodyRva = 0x351D808;  // int32, jugador local 0.
+
+// PartidaLeída(tipo, usuario, error, ?, sala): el juego la llama al acabar de leer.
+constexpr uintptr_t kSaveLoadedRva = 0x2BA5E0;
+constexpr std::array<uint8_t, 6> kSaveLoadedExpected{
+    0x48, 0x89, 0x74, 0x24, 0x10,  // mov [rsp+0x10], rsi
+    0x57,                          // push rdi
+};
+using SaveLoadedFn = void (*)(int type, int user, int error, void* unknown, void* lobby);
 
 constexpr std::array kBodyNames{"hombre medio", "hombre grande", "mujer delgada", "mujer grande"};
 
 uintptr_t g_exeBase = 0;
-bool g_hooked = false;
+bool g_spawnHooked = false;
+bool g_loadHooked = false;
 SpawnHeroFn g_originalSpawnHero = nullptr;
+SaveLoadedFn g_originalSaveLoaded = nullptr;
 
 template <class Fn>
 Fn GameFunction(uintptr_t rva) {
@@ -46,15 +62,38 @@ bool IsLocalPlayer(uint32_t player) {
   return local != 0 && local == player;
 }
 
-// El cuerpo de la partida guardada, o -1 si todavía no hay ninguna cargada.
-int SavedBody() {
+int32_t* BodyField(bool campaign) {
   void* profile = GameFunction<void* (*)()>(kProfileRva)();
   if (!profile) {
+    return nullptr;
+  }
+  uint8_t* data = reinterpret_cast<ProfileDataFn>((*static_cast<void***>(profile))[kProfileDataSlot])(profile, campaign);
+  return data ? reinterpret_cast<int32_t*>(data + kCharacterPreferenceOffset) : nullptr;
+}
+
+// Copia el cuerpo de la ficha de la campaña a la del modo actual, y lo devuelve
+// (-1 si todavía no hay ninguna partida). En la campaña las dos son la misma.
+int UseCampaignBody() {
+  const int32_t* campaign = BodyField(true);
+  int32_t* current = BodyField(false);
+  if (!campaign || !current || !IsValidBody(*campaign)) {
     return -1;
   }
-  const auto getData = reinterpret_cast<const uint8_t* (*)(void*, int)>((*static_cast<void***>(profile))[kProfileDataSlot]);
-  const uint8_t* data = getData(profile, 0);
-  return data ? *reinterpret_cast<const int32_t*>(data + kCharacterPreferenceOffset) : -1;
+  if (*current != *campaign) {
+    log::Info("[Aspecto] La ficha de este modo tenía el cuerpo {} ({}); le pongo el de tu campaña: {} ({})", *current,
+              BodyName(*current), *campaign, BodyName(*campaign));
+    *current = *campaign;
+  }
+  return *campaign;
+}
+
+void SaveLoadedDetour(int type, int user, int error, void* unknown, void* lobby) {
+  if (error == 0) {
+    log::Info("[Aspecto] Partida leída con el cuerpo {}", BodyName(UseCampaignBody()));
+  } else {
+    log::Warn("[Partidas] El juego no pudo leer la partida (error {})", error);
+  }
+  g_originalSaveLoaded(type, user, error, unknown, lobby);
 }
 
 void SpawnHeroDetour(void* system, uint32_t player, void* place, const void* matrix, bool flag) {
@@ -63,12 +102,13 @@ void SpawnHeroDetour(void* system, uint32_t player, void* place, const void* mat
     if (!IsLocalPlayer(player)) {
       log::Info("[Aspecto] Otro jugador aparece con el cuerpo {} ({})", body, BodyName(body));
     } else {
-      const int saved = SavedBody();
+      const int saved = UseCampaignBody();
       const bool wrong = IsValidBody(saved) && saved != body;
-      log::Info("[Aspecto] El juego me iba a dar el cuerpo {} ({}); en mi partida es {} ({}){}", body, BodyName(body), saved,
+      log::Info("[Aspecto] El juego me iba a dar el cuerpo {} ({}); en mi campaña es {} ({}){}", body, BodyName(body), saved,
                 BodyName(saved), wrong ? ". Lo corrijo" : "");
       if (wrong) {
         body = static_cast<int8_t>(saved);
+        *reinterpret_cast<int32_t*>(g_exeBase + kRequestedBodyRva) = saved;
       }
     }
   }
@@ -80,9 +120,13 @@ void SpawnHeroDetour(void* system, uint32_t player, void* place, const void* mat
 void Init(uintptr_t exeBase) { g_exeBase = exeBase; }
 
 void Tick() {
-  if (!g_hooked) {
-    g_hooked = hook::Install("Aspecto", "crear personaje", g_exeBase + kSpawnHeroRva, kSpawnHeroExpected, &SpawnHeroDetour,
-                             &g_originalSpawnHero);
+  if (!g_loadHooked) {
+    g_loadHooked = hook::Install("Aspecto", "partida leída", g_exeBase + kSaveLoadedRva, kSaveLoadedExpected,
+                                 &SaveLoadedDetour, &g_originalSaveLoaded);
+  }
+  if (!g_spawnHooked) {
+    g_spawnHooked = hook::Install("Aspecto", "crear personaje", g_exeBase + kSpawnHeroRva, kSpawnHeroExpected,
+                                  &SpawnHeroDetour, &g_originalSpawnHero);
   }
 }
 

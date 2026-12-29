@@ -2,11 +2,11 @@
 
 // Hace que tu personaje aparezca siempre con su propio cuerpo.
 //
-// La partida guardada recuerda cuál de los 4 cuerpos elegiste. Al entrar en una
-// partida en red, el juego se lo pide al anfitrión; si esa petición no llega a
-// tiempo, el anfitrión elige un cuerpo AL AZAR. Tu cabeza y tu ropa acababan
-// puestas sobre un cuerpo que no es el tuyo, y se veía una mezcla de los dos.
-// Justo antes de crear al personaje, corregimos el cuerpo si no es el guardado.
+// Hay 4 cuerpos, y la partida guardada recuerda el tuyo. Pero el juego tiene dos
+// fichas de personaje, una para la campaña y otra para Chaos Squad, y la segunda
+// empieza vacía: cuerpo 0, "hombre medio". Al mezclarse las dos, tu cabeza y tu ropa
+// acababan sobre un cuerpo ajeno. Copiamos el cuerpo de la campaña a la otra ficha
+// al leer la partida y justo antes de crear al personaje.
 
 #include <cstdint>
 

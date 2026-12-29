@@ -21,6 +21,7 @@
 #include "mod/guest_exit.hpp"
 #include "mod/hero_look.hpp"
 #include "mod/message_queues.hpp"
+#include "mod/save_keeper.hpp"
 #include "mod/hang_watcher.hpp"
 #include "mod/lan_experiment.hpp"
 #include "mod/lan_host.hpp"
@@ -255,6 +256,7 @@ DWORD WINAPI ModMain(LPVOID self) {
   so::guest_exit::Init(exe->base);
   so::hero_look::Init(exe->base);
   so::message_queues::Init(exe->base);
+  so::save_keeper::Init(*exe, dir);
 
   // Arreglos de errores del juego en red: siempre activos, solo tocan código conocido.
   so::GameFixes fixes(*exe);
@@ -312,6 +314,7 @@ DWORD WINAPI ModMain(LPVOID self) {
     // solo leen pueden trabajar desde el principio.
     const bool codeReady = codeGate.Tick();
     if (codeReady) {
+      so::save_keeper::Tick();  // El primero: protege las partidas antes de tocar nada.
       fixes.Tick();
       chaos.Tick();
       so::chaos_tab::Tick();
