@@ -1,4 +1,5 @@
 #include "mod/player_guard.hpp"
+#include "game/component.hpp"
 #include "mod/chaos_session.hpp"
 
 #include "core/log.hpp"
@@ -41,13 +42,7 @@ struct PlayerIterator {
 
 // GetPosition(actor) -> float[3].
 constexpr uintptr_t kActorPositionRva = 0x1CE1C0;
-// Buscar un componente del actor por su tipo. Hay dos listas, según el actor.
 constexpr uintptr_t kWarpProcessorTypeRva = 0x3B40A30;
-constexpr size_t kIndexedComponentsOffset = 0x80;
-constexpr size_t kIndexedComponentCountOffset = 0x88;
-constexpr size_t kPlainComponentsOffset = 0x58;
-constexpr uintptr_t kFindIndexedComponentRva = 0x198B8C0;
-constexpr uintptr_t kFindPlainComponentRva = 0x17EBE20;
 
 constexpr float kCenterRadius = 0.5F;      // Más cerca que esto de (0,0,0) es "el centro exacto".
 constexpr float kCreatedAtCenterRadius = 5.0F;    // En horizontal: el jugador recién creado está aquí.
@@ -101,18 +96,9 @@ void* FindLocalActor() {
                  : nullptr;
 }
 
-void* FindWarpProcessor(void* actor) {
-  auto* bytes = static_cast<uint8_t*>(actor);
-  void* type = reinterpret_cast<void*>(g_exeBase + kWarpProcessorTypeRva);
-  const bool indexed = *reinterpret_cast<uint16_t*>(bytes + kIndexedComponentCountOffset) != 0;
-  using FindFn = void* (*)(void*, void*);
-  return indexed ? GameFunction<FindFn>(kFindIndexedComponentRva)(bytes + kIndexedComponentsOffset, type)
-                 : GameFunction<FindFn>(kFindPlainComponentRva)(bytes + kPlainComponentsOffset, type);
-}
-
 // Lleva al jugador a su punto de aparición. false si aún no se puede.
 bool WarpToSpawn(void* actor) {
-  void* processor = FindWarpProcessor(actor);
+  void* processor = game::FindComponent(g_exeBase, actor, kWarpProcessorTypeRva);
   if (!processor || !g_originalWarp) {
     return false;
   }

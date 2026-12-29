@@ -2,7 +2,7 @@
 
 Mod para intentar devolver el multijugador (Chaos Squad) a Sunset Overdrive en Steam PC.
 
-**Versión 0.85.0: multijugador LAN funcionando entre dos PCs, y Chaos Squad jugable en una PC** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
+**Versión 0.86.0: multijugador LAN funcionando entre dos PCs, y Chaos Squad jugable en una PC** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
 (`SunsetOnline.log`), el mod puede usar las funciones de LAN del juego según `lan_role` en el
 `.ini`. En `commandline.txt` hacen falta `-lan` y `-cryptography none` en **todas** las PCs
 (el cifrado de fábrica usaba una clave del servicio en línea, que ya no existe):
@@ -165,6 +165,11 @@ con la pantalla de carga puesta (`mode_switch.cpp`), para no pasar por el menú 
 **Misiones de Pelotón Caos entre dos PCs:** en la primera prueba por internet, la estructura de "Derribar las torretas"
 no recibía daño. Está apagada hasta que llega una señal del juego; `mission_start_guard.cpp` la manda si no llega en 30 s
 y apunta en el log las señales y el daño a los objetivos. La causa exacta sigue sin confirmar.
+
+**Personas que faltan y escenas en la PC invitada (0.86, falta probarlo):** `message_queues.cpp` agranda las colas donde el
+anfitrión cuenta qué hay en la ciudad (al llenarse, el juego tiraba el resto) y `cinematic_sync.cpp` hace que una escena
+espere a su parte de la ciudad y se vea desde la primera toma. Las dos ideas vienen de
+[Sunset Overdrive Reborn](https://github.com/KowabungaOfficial/Sunset-Overdrive-Reborn) (ver `THIRD-PARTY-NOTICES.md`).
 
 <p align="center"><img src="docs/img/separador.webp" alt="" width="100%"></p>
 

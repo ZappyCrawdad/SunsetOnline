@@ -11,6 +11,7 @@
 #include "core/instance.hpp"
 #include "mod/black_screen.hpp"
 #include "mod/challenge_loading.hpp"
+#include "mod/cinematic_sync.hpp"
 #include "mod/cinematic_watch.hpp"
 #include "mod/frame_events.hpp"
 #include "mod/chaos_squad.hpp"
@@ -18,6 +19,7 @@
 #include "mod/code_gate.hpp"
 #include "mod/game_fixes.hpp"
 #include "mod/guest_exit.hpp"
+#include "mod/message_queues.hpp"
 #include "mod/hang_watcher.hpp"
 #include "mod/lan_experiment.hpp"
 #include "mod/lan_host.hpp"
@@ -247,8 +249,10 @@ DWORD WINAPI ModMain(LPVOID self) {
   so::frame_events::Init(exe->base);
   so::black_screen::Init(exe->base);
   so::challenge_loading::Init(exe->base);
+  so::cinematic_sync::Init(exe->base);
   so::cinematic_watch::Init(exe->base);
   so::guest_exit::Init(exe->base);
+  so::message_queues::Init(exe->base);
 
   // Arreglos de errores del juego en red: siempre activos, solo tocan código conocido.
   so::GameFixes fixes(*exe);
@@ -312,9 +316,11 @@ DWORD WINAPI ModMain(LPVOID self) {
       so::menu_files::Tick();
       so::black_screen::Tick();
       so::challenge_loading::Tick();
+      so::cinematic_sync::Tick();
       so::cinematic_watch::Tick();
       so::frame_events::Tick();
       so::guest_exit::Tick();
+      so::message_queues::Tick();
     }
     if (globals) {
       globals->Tick();
