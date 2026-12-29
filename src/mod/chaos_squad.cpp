@@ -9,6 +9,7 @@
 #include "mod/player_guard.hpp"
 #include "mod/player_identity.hpp"
 #include "mod/frame_events.hpp"
+#include "mod/loot_watcher.hpp"
 #include "mod/mission_start_guard.hpp"
 #include "mod/solo_rules.hpp"
 #include "mod/title_menu.hpp"
@@ -582,6 +583,7 @@ ChaosSquad::ChaosSquad(const memory::Module& exe, bool enabled, int areaIndex) :
   title_menu::Init(exe.base);
   frame_events::Subscribe(&FollowGameType);
   mission_start_guard::Init(exe.base);
+  loot_watcher::Init(exe.base);
   solo_rules::Init(exe.base);
   menu_texts::Init(exe.base);
   player_identity::Init(exe.base);
@@ -592,6 +594,7 @@ void ChaosSquad::Tick() {
   title_menu::Tick();
   solo_rules::Tick();
   mission_start_guard::Tick();
+  loot_watcher::Tick();
   menu_texts::Tick();
   player_identity::Tick();
   if (!startHooked_) {

@@ -397,6 +397,31 @@ std::vector<uint8_t> BuildSaveHeaderReadFix(uintptr_t address) {
   return InstallCave(address, kSaveHeaderReadExpected.size(), cave);
 }
 
+// Fix 15: al listar las partidas (también justo después de guardar) el juego busca
+// una sección dentro de cada archivo sin mirar antes si es una partida. Con el
+// archivo que deja Steam en la carpeta leía fuera de él y se cerraba. Si no
+// empieza con la marca de una partida, respondemos "no la tiene" (al = 0).
+constexpr uint32_t kFindSectionRva = 0x1E41C80;
+constexpr uint32_t kFindSectionResumeRva = 0x1E41C8A;
+constexpr std::array<uint8_t, 10> kFindSectionExpected{
+    0x48, 0x89, 0x5C, 0x24, 0x08,  // mov [rsp+8], rbx
+    0x57,                          // push rdi
+    0x48, 0x83, 0xEC, 0x20,        // sub rsp, 0x20
+};
+
+std::vector<uint8_t> BuildFindSectionFix(uintptr_t address) {
+  const uintptr_t base = address - kFindSectionRva;
+  std::vector<uint8_t> cave{0x81, 0x3A, 0x31, 0x54, 0x41, 0x44,  // cmp dword [rdx], "1TAD"
+                            0x74, 0x0B,                          // je: es una partida, seguir normal
+                            0x81, 0x3A, 0x44, 0x41, 0x54, 0x31,  // cmp dword [rdx], "DAT1" (bytes al revés)
+                            0x74, 0x03,                          // je: también vale
+                            0x31, 0xC0,                          // xor eax, eax
+                            0xC3};                               // ret
+  cave.insert(cave.end(), kFindSectionExpected.begin(), kFindSectionExpected.end());
+  AppendAbsoluteJump(cave, base + kFindSectionResumeRva);
+  return InstallCave(address, kFindSectionExpected.size(), cave);
+}
+
 const std::array kFixes{
     Fix{"enviar solo los trozos de misión que caben en el mensaje (+0x124CB4B)", kChunkIndexRva,
         kChunkIndexExpected, &BuildChunkIndexFix},
@@ -426,6 +451,8 @@ const std::array kFixes{
         kNullFlagsExpected, &BuildNullFlagsFix},
     Fix{"no cerrar al listar una partida guardada incompleta (+0x1E41B67)", kSaveHeaderReadRva,
         kSaveHeaderReadExpected, &BuildSaveHeaderReadFix},
+    Fix{"no cerrar si en la carpeta de partidas hay un archivo que no lo es (+0x1E41C80)", kFindSectionRva,
+        kFindSectionExpected, &BuildFindSectionFix},
 };
 
 constexpr int kCryptoCheckTicks = 20;  // Unos 10 s.

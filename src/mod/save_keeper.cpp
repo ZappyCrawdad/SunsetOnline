@@ -180,6 +180,35 @@ BOOL WINAPI DeleteFileDetour(LPCWSTR path) {
   return DeleteFileW(path);
 }
 
+// El juego lista su carpeta de partidas y toma cada archivo por una partida. Steam
+// deja ahí el suyo: salía como partida "corrompida" y podía cerrar el juego al guardar.
+bool IsSteamFile(const WIN32_FIND_DATAW& found) {
+  return std::wstring_view(found.cFileName) == L"steam_autocloud.vdf";
+}
+
+BOOL WINAPI FindNextFileDetour(HANDLE search, LPWIN32_FIND_DATAW found) {
+  BOOL ok = FindNextFileW(search, found);
+  while (ok && IsSteamFile(*found)) {
+    ok = FindNextFileW(search, found);
+  }
+  return ok;
+}
+
+HANDLE WINAPI FindFirstFileDetour(LPCWSTR pattern, LPWIN32_FIND_DATAW found) {
+  const HANDLE search = FindFirstFileW(pattern, found);
+  if (search == INVALID_HANDLE_VALUE || !IsSteamFile(*found) || FindNextFileDetour(search, found)) {
+    return search;
+  }
+  FindClose(search);  // No había nada más.
+  SetLastError(ERROR_FILE_NOT_FOUND);
+  return INVALID_HANDLE_VALUE;
+}
+
+bool Redirect(const char* name, const void* detour) {
+  const auto* original = reinterpret_cast<const void*>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), name));
+  return hook::RedirectImport(*g_exe, original, detour) > 0;
+}
+
 }  // namespace
 
 void Init(const memory::Module& exe, const fs::path& modFolder) {
@@ -191,10 +220,16 @@ void Tick() {
   if (g_hooked || !g_exe || g_tries >= kMaxTries) {
     return;
   }
-  const auto* original = reinterpret_cast<const void*>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "DeleteFileW"));
-  g_hooked = hook::RedirectImport(*g_exe, original, reinterpret_cast<const void*>(&DeleteFileDetour)) > 0;
+  g_hooked = Redirect("DeleteFileW", reinterpret_cast<const void*>(&DeleteFileDetour));
   if (g_hooked) {
     log::Info("[Partidas] Protección lista: el juego ya no puede borrar tus partidas");
+    const bool next = Redirect("FindNextFileW", reinterpret_cast<const void*>(&FindNextFileDetour));
+    const bool first = Redirect("FindFirstFileW", reinterpret_cast<const void*>(&FindFirstFileDetour));
+    if (next && first) {
+      log::Info("[Partidas] El archivo de Steam ya no sale en la lista de partidas");
+    } else {
+      log::Warn("[Partidas] No pude ocultar el archivo de Steam de la lista de partidas");
+    }
   } else if (++g_tries == kMaxTries) {
     log::Error("[Partidas] No encontré la función con la que el juego borra; tus partidas NO están protegidas");
   }

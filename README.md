@@ -2,7 +2,7 @@
 
 Mod para intentar devolver el multijugador (Chaos Squad) a Sunset Overdrive en Steam PC.
 
-**Versión 0.92.0: multijugador LAN funcionando entre dos PCs, y Chaos Squad jugable en una PC** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
+**Versión 0.93.0: multijugador LAN funcionando entre dos PCs, y Chaos Squad jugable en una PC** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
 (`SunsetOnline.log`), el mod puede usar las funciones de LAN del juego según `lan_role` en el
 `.ini`. En `commandline.txt` hacen falta `-lan` y `-cryptography none` en **todas** las PCs
 (el cifrado de fábrica usaba una clave del servicio en línea, que ya no existe):
@@ -175,6 +175,15 @@ lleva la hora con segundos: si guarda dos veces en el mismo segundo, como al ent
 no queda ninguna. `save_keeper.cpp` mueve lo que el juego borra a la carpeta `SunsetOnline_partidas` (las últimas 40), nunca deja borrar la
 última partida completa y conserva en su lugar la campaña con la que entraste a Pelotón Caos hasta que vuelves a guardarla.
 Por eso, borrar tu única partida desde el menú del juego no tiene efecto.
+
+**Cierre al guardar (0.93, falta probarlo):** al guardar, el juego vuelve a listar la carpeta de partidas y toma cada archivo por una
+partida. Steam deja ahí `steam_autocloud.vdf`: salía como partida "corrompida" y podía cerrar el juego. Ahora ese archivo no aparece en
+la lista y, si hubiera otro que no es una partida, el juego se lo salta (arreglo 15 de `game_fixes.cpp`).
+
+**Reglas de Scavenger Scramble (leídas del guion original):** 5 rondas. Cada una pide una parte de los puntos repartidos por el
+mapa: 60, 65, 75, 80 y 85 %. La primera dura 90 s y cada una de las siguientes el tiempo que sobró más 30 s. Al llegar a los puntos la ronda
+termina sola; si se acaba el tiempo antes, la misión se pierde, pero la partida sigue con otra. `loot_watcher.cpp` apunta en el log
+los puntos del equipo y de cada jugador, para comprobar que los del invitado se cuentan.
 
 **Misiones de Pelotón Caos entre dos PCs:** en la primera prueba por internet, la estructura de "Derribar las torretas"
 no recibía daño. Está apagada hasta que llega una señal del juego; `mission_start_guard.cpp` la manda si no llega en 30 s
