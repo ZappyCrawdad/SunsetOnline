@@ -5,6 +5,7 @@
 #include "game/steam.hpp"
 #include "game/steam_lobby_api.hpp"
 #include "mod/lan_experiment.hpp"
+#include "mod/lan_role.hpp"
 #include "mod/steam_tunnel.hpp"
 
 #include <windows.h>
@@ -181,10 +182,7 @@ void CheckInviteKey() {
 
 }  // namespace
 
-void Init(const memory::Module& exe, bool hosts) {
-  g_exe = exe;
-  g_hosts = hosts;
-}
+void Init(const memory::Module& exe) { g_exe = exe; }
 
 void Tick() {
   if (!api::Ready()) {
@@ -206,10 +204,15 @@ void Tick() {
   }
   CheckInviteKey();
   FinishCall();
+  // Con una llamada a medias esperamos: así sabemos de qué sala hay que salir.
+  if (const bool hosts = lan_role::Current() == LanRole::Host; hosts != g_hosts && g_call == 0) {
+    Leave("cambiaste entre anfitrión e invitado");
+    g_hosts = hosts;
+  }
 
   if (const uint64_t wanted = g_wantedLobby.exchange(0); wanted != 0 && g_call == 0) {
     if (g_hosts) {
-      log::Warn("[Steam] Este PC es anfitrión (lan_role = 2). Para unirte a otro, pon lan_role = 5");
+      log::Warn("[Steam] Esta PC es anfitrión. Para unirte a otro, elige INVITADO en el menú principal y acepta otra vez la invitación");
     } else if (wanted != g_lobby) {
       Leave("voy a otra sala");
       log::Info("[Steam] Entrando a la sala de Steam...");

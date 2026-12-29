@@ -4,6 +4,8 @@
 #include "core/log.hpp"
 #include "mod/campaign_guard.hpp"
 #include "mod/chaos_session.hpp"
+#include "core/config.hpp"
+#include "mod/menu_files.hpp"
 #include "mod/menu_texts.hpp"
 #include "mod/mission_world.hpp"
 #include "mod/player_guard.hpp"
@@ -124,6 +126,7 @@ constexpr uint32_t kHashSeed = 0xEDB88320;
 constexpr uintptr_t kAreaOptionNamesRva = 0x41EB200;
 constexpr uintptr_t kAreaOptionCountRva = 0x41EB17C;
 constexpr std::array<const char*, 6> kAreaNames{"Area1", "Area2", "Area3", "Area4", "Area5", "Area6"};
+constexpr int kDistrictsWithMissions = 4;  // Area5 y Area6 no traen misiones de Chaos Squad.
 // La lista de zonas activas de la partida: GetNetGame() y GetActiveAreas(netGame, &cuántas).
 constexpr uintptr_t kGetNetGameRva = 0x12A3230;
 constexpr uintptr_t kGetActiveAreasRva = 0x12A3240;
@@ -188,12 +191,14 @@ const char* GameTypeName(int type) {
   }
 }
 
+uint32_t HashName(const char* name) { return GameFunction<HashStringFn>(kHashStringRva)(name, kHashSeed); }
+
 // Hace lo mismo que arrancar el juego con "-area NOMBRE". Si la línea de
 // comandos ya trae esa opción, la respetamos.
 void SelectArea() {
   auto& count = *reinterpret_cast<int*>(g_exeBase + kAreaOptionCountRva);
   auto* names = reinterpret_cast<const char**>(g_exeBase + kAreaOptionNamesRva);
-  if (count != 0) {
+  if (count != 0 && !g_areaSelectedByUs) {
     return;
   }
   const size_t index = static_cast<size_t>(g_areaIndex) < kAreaNames.size() ? static_cast<size_t>(g_areaIndex) : 0;
@@ -219,18 +224,23 @@ int CountActiveAreas() {
   return count;
 }
 
-// Si la partida se creó antes de que pidiéramos la zona, su lista sigue vacía:
-// la llenamos igual que lo hace el juego en la campaña.
+// Si la partida se creó antes de que pidiéramos la zona, su lista sigue vacía o con
+// el distrito de la vez anterior: la llenamos igual que lo hace el juego en la campaña.
 void EnsureActiveArea() {
   void* netGame = GameFunction<GetNetGameFn>(kGetNetGameRva)();
-  if (!netGame || CountActiveAreas() > 0) {
-    return;
-  }
   const auto* names = reinterpret_cast<const char* const*>(g_exeBase + kAreaOptionNamesRva);
   const int count = *reinterpret_cast<const int*>(g_exeBase + kAreaOptionCountRva);
+  if (!netGame || count <= 0) {
+    return;
+  }
+  int active = 0;
+  const uint32_t* areas = GameFunction<GetActiveAreasFn>(kGetActiveAreasRva)(netGame, &active);
+  if (active > 0 && (!g_areaSelectedByUs || areas[0] == HashName(names[0]))) {
+    return;
+  }
   GameFunction<SetAreasFn>(kSetInitialAreasRva)(netGame, names, count);
   GameFunction<SetAreasFn>(kSetActiveAreasRva)(netGame, names, count);
-  log::Info("[Chaos] La partida ya existía sin zonas; le puse {} (ahora tiene {})", count, CountActiveAreas());
+  log::Info("[Chaos] La partida ya existía con otras zonas ({}); le puse {} (ahora tiene {})", active, names[0], CountActiveAreas());
 }
 
 // ¿Esta partida debe ser de Chaos Squad? Sí, si el jugador lo eligió en el menú.
@@ -269,6 +279,7 @@ void StartGameDetour(void* lobby, int gameType, bool showPrompt) {
                 reinterpret_cast<uintptr_t>(world));
       gameType = kGameTypeChaosSquad;
       SelectArea();
+      mission_world::BeginRound();
     } else {
       log::Warn("[Chaos] El juego no tiene ningún mundo de Chaos Squad cargado; sigo con la campaña");
     }
@@ -346,7 +357,6 @@ std::string ReadName(const void* text) {
   return name.empty() ? "(sin nombre)" : name;
 }
 
-uint32_t HashName(const char* name) { return GameFunction<HashStringFn>(kHashStringRva)(name, kHashSeed); }
 
 // Zona i de la configuración del director (RiotSquadAreaDef), o nullptr.
 uint8_t* AreaAt(void* config, uint32_t index) {
@@ -575,12 +585,16 @@ void* CheckpointWarpDetour(void* state, void* data, void* unused1, void* unused2
 
 ChaosSquad::ChaosSquad(const memory::Module& exe, bool enabled, int areaIndex) : exe_(exe) {
   g_exeBase = exe.base;
-  g_areaIndex = areaIndex;
+  g_areaIndex = areaIndex < kDistrictsWithMissions ? areaIndex : 0;
   chaos_session::Init(enabled);
   mission_world::Init(exe.base);
   player_guard::Init(exe.base);
   campaign_guard::Init(exe.base);
   title_menu::Init(exe.base);
+  menu_files::Watch("riotvotetocontinue", [] {
+    log::Info("[Chaos] Terminó la ronda: votación para jugar otra. El siguiente mundo empieza ronda nueva");
+    mission_world::BeginRound();
+  });
   frame_events::Subscribe(&FollowGameType);
   mission_start_guard::Init(exe.base);
   loot_watcher::Init(exe.base);
@@ -588,6 +602,14 @@ ChaosSquad::ChaosSquad(const memory::Module& exe, bool enabled, int areaIndex) :
   menu_texts::Init(exe.base);
   player_identity::Init(exe.base);
   log::Info("[Chaos] Modo Chaos Squad {}", enabled ? "ACTIVADO (chaos_squad = 1): se elige en el menú principal" : "desactivado; solo observo");
+}
+
+int District() { return g_areaIndex + 1; }
+
+void NextDistrict() {
+  g_areaIndex = (g_areaIndex + 1) % kDistrictsWithMissions;
+  SaveChaosArea(g_areaIndex);
+  log::Info("[Chaos] Distrito elegido en el menú: {}", kAreaNames[g_areaIndex]);
 }
 
 void ChaosSquad::Tick() {

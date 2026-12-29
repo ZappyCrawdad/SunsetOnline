@@ -56,6 +56,7 @@ inline constexpr size_t kRoomListSessionsOffset = 0x1228;
 inline constexpr uintptr_t kHostGameCallSiteRva = 0x552B7B;    // GameNet_HostGame: "call GameNetManager_Host".
 inline constexpr uintptr_t kGameNetManagerHostRva = 0x12A5970;  // Prepara una partida solo local, sin sesión de red.
 inline constexpr uintptr_t kGameNetResetRva = 0x12A5AD0;        // Destruye la sesión y deja el GameNet a cero.
+inline constexpr uintptr_t kGameNetLeaveRva = 0x552170;         // GameNet_Leave(): cierra la sesión de esta PC y vacía la lista de jugadores.
 inline constexpr uintptr_t kGameNetJoinGameRva = 0x552120;
 inline constexpr uintptr_t kGameNetManagerJoinRva = 0x12A58F0;  // (gameNet, sala, onResult): crea la sesión y se conecta.
 

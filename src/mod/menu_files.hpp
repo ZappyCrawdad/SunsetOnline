@@ -26,6 +26,10 @@ void Tick();
 // Se puede llamar desde cualquier hilo. Afecta a las siguientes veces que se abra el archivo.
 void Register(Patch patch);
 
+// Llama a `onOpen` cada vez que el juego abre ese archivo, justo antes de mostrar el menú.
+// Usar antes del primer Tick.
+void Watch(std::string file, void (*onOpen)());
+
 // true si el juego ya abrió ese archivo con nuestro cambio.
 bool Applied(const std::string& file);
 

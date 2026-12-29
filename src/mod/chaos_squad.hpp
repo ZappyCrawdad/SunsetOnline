@@ -21,6 +21,10 @@
 
 namespace so {
 
+// El distrito de la próxima partida (1 = Area1...). Se elige en el menú principal.
+int District();
+void NextDistrict();  // Pasa al siguiente y lo guarda en el .ini.
+
 class ChaosSquad {
  public:
   // areaIndex: qué zona de la ciudad usar si nadie la elige (0 = la primera).

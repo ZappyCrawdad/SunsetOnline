@@ -29,19 +29,7 @@ std::atomic<bool> g_joinRequested{false};
 
 void RequestJoin() { g_joinRequested = true; }
 
-const char* LanRoleName(LanRole role) {
-  switch (role) {
-    case LanRole::Off:    return "apagado";
-    case LanRole::Search: return "buscar (menú principal)";
-    case LanRole::Host:   return "hospedar en LAN y buscarse a sí mismo";
-    case LanRole::Join:   return "buscar al arrancar y unirse a la primera partida";
-    case LanRole::JoinLate: return "cargar el mundo solo y, ya en la partida, unirse a la primera encontrada";
-    case LanRole::JoinOnKey: return "jugar solo y unirse a la primera partida encontrada al pulsar Ctrl + F9";
-  }
-  return "?";
-}
-
-LanExperiment::LanExperiment(const memory::Module& exe, LanRole role) : exe_(exe), role_(role) {}
+LanExperiment::LanExperiment(const memory::Module& exe) : exe_(exe), role_(lan_role::Current()) {}
 
 // Cuándo empezar a buscar, según el papel.
 bool LanExperiment::IsRightMoment() {
@@ -101,6 +89,11 @@ bool LanExperiment::TimeInStep(std::chrono::milliseconds delay) const {
 }
 
 void LanExperiment::Tick() {
+  if (const LanRole role = lan_role::Current(); role != role_) {
+    role_ = role;
+    modeSince_.reset();
+    GoTo(Step::WaitForMoment);
+  }
   switch (step_) {
     case Step::WaitForMoment:
       if (!IsRightMoment()) {

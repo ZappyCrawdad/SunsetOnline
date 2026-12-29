@@ -16,6 +16,9 @@ struct Config {
   bool watchNetwork = true;      // Vigilar el estado de la red del juego.
   bool spySockets = true;        // Apuntar lo que el juego hace con la red (sockets).
 
+  // Usar una carpeta de partidas propia y no tocar la original (ver mod/own_saves.hpp).
+  bool ownSaves = true;
+
   // Experimental: al llegar al menú principal, pasar al menú de desarrolladores
   // (ModeDebugFrontend), que es donde vive el lanzador de -auto_network_game.
   bool forceDebugFrontend = false;
@@ -24,6 +27,10 @@ struct Config {
   // commandline.txt). 0 = nada, 1 = buscar en el menú, 2 = hospedar y
   // buscarse, 3 = buscar y unirse. Ver mod/lan_experiment.hpp.
   int lanRole = 0;
+
+  // Solo para pruebas: 1 = permitir los papeles que se unen solos (3 y 4). Con 0
+  // se tratan como 5: nadie entra a la partida de otro sin pedirlo.
+  bool autoJoin = false;
 
   // Experimental: ofrecer Chaos Squad en el menú principal (ver
   // mod/title_menu.hpp y mod/chaos_squad.hpp). La copia N usa chaos_squad_N si existe.
@@ -37,7 +44,10 @@ struct Config {
   // `instance` es el número de esta copia del juego (1, 2...). La copia N
   // usa la clave lan_role_N si existe; si no, lan_role.
   static Config Load(const std::filesystem::path& iniFile, int instance);
-
 };
+
+// Guardan lo que el jugador elige en el menú, en el mismo archivo que leyó Load.
+void SaveLanRole(int role);
+void SaveChaosArea(int area);
 
 }  // namespace so

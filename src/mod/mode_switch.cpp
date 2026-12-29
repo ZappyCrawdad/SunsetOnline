@@ -3,6 +3,7 @@
 #include "core/hook_installer.hpp"
 #include "core/log.hpp"
 #include "game/loading_screen.hpp"
+#include "game/lobby.hpp"
 #include "mod/frame_events.hpp"
 
 #include <array>
@@ -15,6 +16,7 @@ namespace {
 using Clock = std::chrono::steady_clock;
 using namespace std::chrono_literals;
 using chaos_session::Mode;
+using game::lobby::IsWaiting;
 namespace loading_screen = game::loading_screen;
 
 // ModeLobby::Update(sala, segundos): cada fotograma mientras estamos en el menú principal.
@@ -26,11 +28,6 @@ constexpr std::array<uint8_t, 13> kLobbyUpdateExpected{
     0x48, 0x8B, 0xD9,        // mov rbx, rcx
 };
 using LobbyUpdateFn = void (*)(void* lobby, float seconds);
-constexpr size_t kLobbyRunningOffset = 0x08;
-constexpr int32_t kLobbyRunning = 4;  // Si no, el estado puede ser el de la vez anterior.
-constexpr size_t kLobbyStateOffset = 0x14;
-constexpr int32_t kLobbyLoadingSave = 4;
-constexpr int32_t kLobbyWaiting = 5;  // Ya leyó las partidas guardadas y espera a que el jugador elija.
 constexpr size_t kSaveLoadedOffset = 0x1C;  // byte: 1 = la partida guardada se leyó bien.
 
 // ContinueLatest(sala): lo mismo que elegir "Continuar". Carga la partida más
@@ -94,16 +91,8 @@ void Finish() {
   loading_screen::Release(g_exeBase);
 }
 
-int32_t LobbyField(void* lobby, size_t offset) {
-  return *reinterpret_cast<const int32_t*>(static_cast<uint8_t*>(lobby) + offset);
-}
-
 bool SavesBusy() {
   return reinterpret_cast<SaveBusyFn>(g_exeBase + kSaveBusyRva)(reinterpret_cast<void*>(g_exeBase + kSaveManagerRva));
-}
-
-bool IsWaiting(void* lobby) {
-  return LobbyField(lobby, kLobbyRunningOffset) == kLobbyRunning && LobbyField(lobby, kLobbyStateOffset) == kLobbyWaiting;
 }
 
 void GiveUp() {
@@ -144,7 +133,7 @@ void StartPending(void* lobby) {
 // Si la lectura falla, el juego empezaría una partida nueva desde cero. Antes de
 // que lo haga, volvemos a dejar el menú esperando al jugador.
 bool LoadFailed(void* lobby) {
-  return LobbyField(lobby, kLobbyStateOffset) == kLobbyLoadingSave && !SavesBusy() &&
+  return game::lobby::State(lobby) == game::lobby::kLoadingSave && !SavesBusy() &&
          static_cast<const uint8_t*>(lobby)[kSaveLoadedOffset] == 0;
 }
 
@@ -162,19 +151,19 @@ void LobbyUpdateDetour(void* lobby, float seconds) {
   const bool wasWaiting = IsWaiting(lobby);
   if (g_step == Step::Loading && LoadFailed(lobby)) {
     log::Warn("[Cambio] La partida guardada no se pudo leer; no empiezo para no crear una desde cero");
-    *reinterpret_cast<int32_t*>(static_cast<uint8_t*>(lobby) + kLobbyStateOffset) = kLobbyWaiting;
+    game::lobby::State(lobby) = game::lobby::kWaiting;
     GiveUp();
   }
   g_originalLobbyUpdate(lobby, seconds);
   if (g_step == Step::Idle) {
     return;
   }
-  const int32_t state = LobbyField(lobby, kLobbyStateOffset);
+  const int32_t state = game::lobby::State(lobby);
   if (state != g_loggedLobbyState) {
     g_loggedLobbyState = state;
     log::Info("[Cambio] Menú principal en estado {}", state);
   }
-  if (g_step == Step::Loading && state != kLobbyLoadingSave) {
+  if (g_step == Step::Loading && state != game::lobby::kLoadingSave) {
     Enter(Step::Starting);
   } else if (g_step == Step::Leaving) {
     CoverScreen();

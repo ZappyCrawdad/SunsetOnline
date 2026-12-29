@@ -2,6 +2,7 @@
 
 #include "core/hook_installer.hpp"
 #include "core/log.hpp"
+#include "game/scaleform.hpp"
 #include "game/session.hpp"
 #include "mod/frame_events.hpp"
 
@@ -67,11 +68,6 @@ constexpr int32_t kLoadTypeChallenge = 3;
 constexpr size_t kCloseAnsweredSlot = 0x50 / 8;  // Cerrar la ventana y la pantalla que la contiene.
 constexpr size_t kDeactivateSlot = 0x48 / 8;  // Función virtual Deactivate(pantalla, espera, forzar).
 
-// Llamar a una función del menú de Flash de una pantalla: (pantalla, función,
-// argumentos, cuántos, resultado, espera, repeticiones, salió bien).
-constexpr uintptr_t kCallScreenRva = 0x1954400;
-using CallScreenFn = bool (*)(void* ui, const char* function, const void* args, uint32_t count, void* result,
-                              float delay, int32_t repeats, bool* succeeded);
 // La animación de salida de la ventana. Al terminar, la ventana se quita sola.
 constexpr const char* kWindowOutro = "challengeWindow.Outro";
 
@@ -253,7 +249,7 @@ void ClosePrompt() {
 // solo se quita con su animación de salida, y esa la empiezan los botones.
 // Devuelve false si la ventana todavía no terminó de cargar.
 bool PlayPromptOutro() {
-  return reinterpret_cast<CallScreenFn>(g_exeBase + kCallScreenRva)(PromptUi(), kWindowOutro, nullptr, 0, nullptr, 0.0F,
+  return reinterpret_cast<game::scaleform::CallScreenFn>(g_exeBase + game::scaleform::kCallScreenRva)(PromptUi(), kWindowOutro, nullptr, 0, nullptr, 0.0F,
                                                                     0, nullptr);
 }
 

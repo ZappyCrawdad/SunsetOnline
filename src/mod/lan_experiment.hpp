@@ -11,22 +11,12 @@
 // Cada paso se hace una sola vez y se apunta en el log.
 
 #include "core/memory.hpp"
+#include "mod/lan_role.hpp"
 
 #include <chrono>
 #include <optional>
 
 namespace so {
-
-// JoinLate: el invitado primero carga su propio mundo (como si jugara solo)
-// y, ya dentro de la partida, busca la del anfitrión y se une a ella.
-// JoinOnKey: igual que JoinLate, pero solo se une cuando el jugador pulsa
-// Ctrl + F9 durante la partida (antes de eso juega solo, como siempre).
-enum class LanRole { Off = 0, Search = 1, Host = 2, Join = 3, JoinLate = 4, JoinOnKey = 5 };
-
-// Papeles que cargan su propio mundo primero y se unen después.
-inline bool JoinsFromGameplay(LanRole role) { return role == LanRole::JoinLate || role == LanRole::JoinOnKey; }
-
-const char* LanRoleName(LanRole role);
 
 // Pide unirse a la partida encontrada, como si el jugador pulsara Ctrl + F9
 // (solo con lan_role = 5). Se hace en cuanto estemos dentro de la partida.
@@ -34,7 +24,7 @@ void RequestJoin();
 
 class LanExperiment {
  public:
-  LanExperiment(const memory::Module& exe, LanRole role);
+  explicit LanExperiment(const memory::Module& exe);
   void Tick();
 
  private:
@@ -46,7 +36,7 @@ class LanExperiment {
   bool TimeInStep(std::chrono::milliseconds delay) const;
 
   memory::Module exe_;
-  LanRole role_;
+  LanRole role_;  // El de este momento: puede cambiar en el menú.
   bool keyWasDown_ = false;
   Step step_ = Step::WaitForMoment;
   std::chrono::steady_clock::time_point stepSince_{};

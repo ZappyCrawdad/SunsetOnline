@@ -10,6 +10,7 @@
 #include <list>
 #include <mutex>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace so::menu_files {
@@ -35,6 +36,7 @@ uintptr_t g_exeBase = 0;
 bool g_hooked = false;
 OpenFileFn g_originalOpenFile = nullptr;
 std::mutex g_mutex;
+std::vector<std::pair<std::string, void (*)()>> g_watchers;
 std::list<Entry> g_entries;  // Lista: las direcciones no cambian al agregar.
 
 std::string MenuName(const char* path) {
@@ -77,6 +79,11 @@ void* OpenFileDetour(void* opener, const char* path, int flags, int mode) {
     return file;
   }
   const std::string name = MenuName(path);
+  for (const auto& [watched, onOpen] : g_watchers) {
+    if (watched == name) {
+      onOpen();
+    }
+  }
   std::lock_guard lock(g_mutex);
   Entry* entry = name.empty() ? nullptr : Find(name);
   if (!entry) {
@@ -106,6 +113,8 @@ void Tick() {
                              &OpenFileDetour, &g_originalOpenFile);
   }
 }
+
+void Watch(std::string file, void (*onOpen)()) { g_watchers.emplace_back(std::move(file), onOpen); }
 
 void Register(Patch patch) {
   std::lock_guard lock(g_mutex);

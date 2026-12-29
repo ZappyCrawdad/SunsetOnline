@@ -28,6 +28,11 @@ extern const std::array<uint8_t, 7> kWorldStartExpected;
 
 void Init(uintptr_t exeBase);
 
+// Empieza una ronda: el siguiente mundo que se cargue reinicia las misiones de Chaos
+// Squad. Algunas misiones (como la de defender a Gumbo) cargan otro mundo a mitad de la
+// ronda; ese no es una ronda nueva y las conserva.
+void BeginRound();
+
 // Sustituye a MissionSystem::OnWorldStart(gestor).
 void WorldStartDetour(void* missionManager);
 extern void (*g_originalWorldStart)(void* missionManager);

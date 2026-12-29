@@ -2,6 +2,8 @@
 
 // Sala de Steam para jugar por internet.
 //
+// El papel sale de mod/lan_role y puede cambiar en el menú principal.
+//
 //   Anfitrión (lan_role = 2): al abrir su partida crea una sala de Steam solo
 //   para amigos. Invita con Ctrl + F10, o desde la lista de amigos de Steam
 //   (Shift + Tab).
@@ -14,7 +16,7 @@
 
 namespace so::steam_lobby {
 
-void Init(const memory::Module& exe, bool hosts);
+void Init(const memory::Module& exe);
 void Tick();  // En el bucle del mod (cada medio segundo).
 
 }  // namespace so::steam_lobby

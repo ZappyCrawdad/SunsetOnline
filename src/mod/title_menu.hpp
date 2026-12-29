@@ -1,14 +1,14 @@
 #pragma once
 
-// Agrega las formas de jugar en grupo al menú principal: Pelotón Caos, Mundo
-// abierto y Defensa Nocturna.
+// Agrega opciones al menú principal: jugar Pelotón Caos, en qué distrito, y si esta
+// PC es anfitrión o invitado. Las dos últimas cambian al pulsarlas y se guardan en el .ini.
 //
 // El menú es un archivo de Flash (title.gfx). En Xbox traía la de Pelotón Caos;
 // en PC quedó el texto traducido, pero no la opción. Cuando el juego abre el archivo
 // cambiamos, solo en memoria, la función que arma la lista. No se modifica
 // ningún archivo del juego.
 //
-// Al elegir una, el menú manda su comando. Nosotros apuntamos el modo que quiere
+// Al elegir Pelotón Caos, el menú manda su comando. Nosotros apuntamos el modo que quiere
 // el jugador y hacemos lo mismo que "Continuar".
 
 #include <cstdint>

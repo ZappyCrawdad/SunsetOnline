@@ -21,10 +21,20 @@ constexpr std::array<uint8_t, 137> kListOriginal{
     0xD2, 0x2C, 0xBB, 0x09, 0xD0, 0x66, 0xE5, 0x09, 0x2C, 0xEB, 0x28, 0x20, 0x2C, 0xDA, 0x0B, 0xD0, 0x66, 0x99,
     0x0A, 0x55, 0x03, 0x4F, 0xB6, 0x10, 0x01, 0x10, 0x1C, 0x00, 0x00,
 };
-// playAsList.itemsToShow: cuántas opciones se ven a la vez, de 5 a 6.
+// playAsList.itemsToShow: cuántas opciones se ven a la vez. De fábrica son 5.
 constexpr std::array<uint8_t, 9> kVisibleOriginal{0xD0, 0x66, 0xC8, 0x09, 0x24, 0x05, 0x61, 0xA5, 0x06};
 constexpr size_t kVisibleCountIndex = 5;
-constexpr uint8_t kVisibleCount = 6;
+constexpr size_t kOriginalOptions = 5;
+
+// Dónde coloca el escenario la lista: la posición de playAsList (la que se ve) y de
+// list_i, con su nombre detrás. Con varias opciones nuevas la lista no cabe hacia abajo,
+// así que la subimos 139 píxeles y la movemos 78 a la derecha, como Sunset Overdrive Reborn.
+constexpr size_t kRowsThatFitBelow = 6;
+constexpr std::array<uint8_t, 14> kPlaceOriginal{0xC5, 0xFE, 0xBE, 0xFF, 0x5F, 0xBA, 0xE2,
+                                                 0x44, 0x77, 0x20, 0xAB, 0x68, 0x46, 0x50};
+constexpr std::array<uint8_t, 14> kPlaceHigher{0xC5, 0xFE, 0xBE, 0xFF, 0x5F, 0xBA, 0xE2,
+                                               0x44, 0x77, 0x20, 0xB7, 0x98, 0x30, 0x98};
+constexpr std::array<std::string_view, 2> kLists{"playAsList", "list_i"};
 
 // Trozos de la función original que volvemos a usar.
 constexpr std::span kOriginal{kListOriginal};
@@ -74,9 +84,22 @@ Bytes BuildList(uint32_t firstString, size_t optionCount) {
   return code;
 }
 
+bool MoveListsUp(Bytes& menu) {
+  return std::ranges::all_of(kLists, [&](std::string_view name) {
+    Bytes original(kPlaceOriginal.begin(), kPlaceOriginal.end());
+    Bytes higher(kPlaceHigher.begin(), kPlaceHigher.end());
+    for (Bytes* place : {&original, &higher}) {
+      place->insert(place->end(), name.begin(), name.end());
+      place->push_back(0);
+    }
+    return flash::ReplaceBytes(menu, original, higher);
+  });
+}
+
 }  // namespace
 
 bool AddOptions(Bytes& menu, std::span<const Option> options) {
+  const size_t rows = kOriginalOptions + options.size();
   Bytes patched = menu;
   std::vector<std::string_view> texts;
   for (const Option& option : options) {
@@ -88,7 +111,10 @@ bool AddOptions(Bytes& menu, std::span<const Option> options) {
     return false;
   }
   if (const auto visible = std::ranges::search(patched, kVisibleOriginal); !visible.empty()) {
-    visible[kVisibleCountIndex] = kVisibleCount;
+    visible[kVisibleCountIndex] = static_cast<uint8_t>(rows);
+  }
+  if (rows > kRowsThatFitBelow && !MoveListsUp(patched)) {
+    return false;
   }
   menu = std::move(patched);
   return true;

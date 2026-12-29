@@ -1,6 +1,6 @@
 #pragma once
 
-// Cuida los archivos de las partidas guardadas.
+// Cuida los archivos de las partidas guardadas (los de la carpeta propia, ver own_saves).
 //
 // Cada vez que el juego guarda, escribe un archivo nuevo y BORRA el anterior. Si
 // el nuevo sale mal (por ejemplo, porque el juego se cerró a medias), ya no queda

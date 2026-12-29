@@ -2,7 +2,7 @@
 
 Mod para intentar devolver el multijugador (Chaos Squad) a Sunset Overdrive en Steam PC.
 
-**Versión 0.95.0: multijugador LAN funcionando entre dos PCs, y Chaos Squad jugable en una PC** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
+**Versión 0.96.0: multijugador LAN funcionando entre dos PCs, y Chaos Squad jugable en una PC** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
 (`SunsetOnline.log`), el mod puede usar las funciones de LAN del juego según `lan_role` en el
 `.ini`. En `commandline.txt` hacen falta `-lan` y `-cryptography none` en **todas** las PCs
 (el cifrado de fábrica usaba una clave del servicio en línea, que ya no existe):
@@ -11,10 +11,12 @@ Mod para intentar devolver el multijugador (Chaos Squad) a Sunset Overdrive en S
 | --- | --- |
 | 0 | Nada |
 | 1 | En el menú principal, busca partidas en la red local |
-| 2 | Cuando el juego hospeda (al llegar al menú), crea una partida de red LAN. Ya en la partida, se busca a sí mismo |
-| 3 | Busca al arrancar y, cuando el juego vaya a hospedar, se une a la primera partida encontrada |
-| 4 | **Invitado recomendado.** Carga su propio mundo como si jugara solo; 2 s después de entrar busca la partida, el juego vuelve un momento al menú y ahí se une |
-| 5 | Como el 4, pero juega solo hasta que pulses **Ctrl + F9** dentro de la partida; entonces busca y se une. Si no encuentra nada, puedes volver a pulsarlo |
+| 2 | **Anfitrión.** Cuando el juego hospeda (al llegar al menú), crea una partida de red |
+| 3 | (Pruebas) Busca al arrancar y, cuando el juego vaya a hospedar, se une a la primera partida encontrada |
+| 4 | (Pruebas) Carga su propio mundo como si jugara solo; 2 s después de entrar busca la partida, el juego vuelve un momento al menú y ahí se une |
+| 5 | **Invitado.** Como el 4, pero juega solo hasta que aceptes una invitación de Steam o pulses **Ctrl + F9** dentro de la partida; entonces busca y se une. Si no encuentra nada, puedes volver a pulsarlo |
+
+Entre 2 y 5 se cambia en el menú principal, sin editar el archivo. 3 y 4 piden `union_automatica=1`.
 
 El mod también corrige errores del juego que solo aparecen en red (`src/mod/game_fixes.cpp`):
 la lista de misiones que cerraba al anfitrión (ahora se envía lo que cabe en el mensaje) y varios punteros nulos que cerraban al invitado.
@@ -52,14 +54,24 @@ En las dos PCs, en tu copia de pruebas:
 
 1. Instala los 3 archivos (ver abajo).
 2. `commandline.txt` debe tener `-riot_squad -lan -cryptography none`.
-3. En `SunsetOnline.ini`: el **anfitrión** usa `lan_role=2` y cada **invitado** `lan_role=4`
-   (se une solo) o `lan_role=5` (se une cuando pulsa Ctrl + F9). Puede haber varios invitados.
-4. Abre primero el anfitrión y entra a la partida. Después abre el invitado: entrará solo al
-   mundo, volverá un momento al menú y se unirá a la partida del anfitrión.
+3. En el menú principal, la opción **En grupo** dice si esa PC es **anfitrión** o **invitado**.
+   Púlsala para cambiarla. Cualquiera de las PCs puede hospedar.
+4. El anfitrión entra a su partida. Después el invitado entra a la suya con "Continuar" y pulsa
+   **Ctrl + F9** (o acepta una invitación de Steam): volverá un momento al menú y se unirá.
+
+Desde la 0.96 nadie se une solo. Los papeles que lo hacían (`lan_role` 3 y 4) son para pruebas y piden
+`union_automatica=1`. El cambio de papel (`lan_role.cpp`, `lan_host.cpp`) cierra la sesión de red del menú y repite
+el paso que la crea.
+
+### Tus partidas guardadas
+
+El juego guarda en el perfil de Windows, así que todas las copias instaladas comparten la misma partida. Desde la 0.96
+(`own_saves.cpp`) el juego con el mod usa su propia carpeta, `SunsetOnline_perfil`, junto a `Sunset.exe`. La primera vez
+copia ahí tus partidas; la carpeta original solo se lee.
 
 ### Jugar por internet con Steam (en pruebas)
 
-1. La PC que hospeda usa `lan_role=2`; las que se unen, `lan_role=5`.
+1. En el menú principal, la PC que hospeda elige **En grupo: anfitrión**; las que se unen, **invitado**.
 2. El anfitrión abre el juego: al hospedar se crea una sala de Steam solo para amigos.
 3. Invita con **Ctrl + F10** (abre "Invitar amigos" de Steam) o en la lista de amigos de Steam (Shift + Tab): clic derecho en el amigo y "Invitar a jugar".
 4. El invitado acepta la invitación, entra a su partida con "Continuar" y se une solo, unos segundos después.
@@ -118,6 +130,13 @@ nocturna), pero escondían "Salir" y se quitaron en la 0.53. Jugando solo, morir
 Estado: se juegan misiones, sale la puntuación y la votación de la siguiente (probado con una sola
 PC en la 0.47). El menú y los perfiles de la 0.51 faltan por probar en el juego, y la
 ronda completa falta probarla entre dos PCs.
+
+**Distrito:** el juego trae misiones para cuatro (`Area1` a `Area4`). Se elige en el menú principal (0.96); antes solo con
+`chaos_area`. Falta probar los distritos 2, 3 y 4.
+
+**Otra ronda:** al terminar la Defensa Nocturna sale la votación (`riotvotetocontinue`) y el anfitrión carga un mundo nuevo.
+Las misiones de Chaos Squad se reinician solo al empezar una ronda. Hasta la 0.95 se reiniciaban en cada mundo, y eso
+borraba la misión en curso cuando una misión carga el suyo (defender a Gumbo). Falta probarlo.
 
 **Salir de Chaos Squad:** menú de pausa, Opciones, última opción (**Salir de Pelotón Caos**). Es la
 opción del juego para volver al menú principal; solo cambiamos su texto (`menu_texts.cpp`).

@@ -13,8 +13,9 @@ ANTES DE EMPEZAR
        Get-FileHash *.dll, *.ini
    Los códigos deben ser iguales a los de SHA256SUMS.txt. Pide al anfitrión que
    te diga los suyos por otro medio para comparar.
-2. Guarda una copia de tu partida. Está en esta carpeta (pégala en la barra del
-   Explorador):
+2. Tu partida original no se toca: el mod la copia a SunsetOnline_perfil, junto a
+   Sunset.exe, y juega con esa copia. Lo que ganes con el mod se queda ahí. Aun
+   así, conviene guardar una copia de la original (pega esto en el Explorador):
        %LOCALAPPDATA%\Sunset\Saves
 3. No desactives tu antivirus. Si avisa de algo, detente y dile al anfitrión.
 
@@ -37,7 +38,8 @@ INSTALAR
 UNIRTE A LA PARTIDA
 -------------------
 1. El anfitrión abre el juego, entra a su partida y te invita desde Steam.
-2. Abre tu juego normalmente desde Steam.
+2. Abre tu juego normalmente desde Steam. En el menú principal debe decir
+   "En grupo: invitado"; si no, elige esa opción para cambiarla.
 3. Acepta la invitación.
 4. Entra con "Continuar". Unos segundos después el juego vuelve un momento al
    menú y se une solo a la partida del anfitrión.

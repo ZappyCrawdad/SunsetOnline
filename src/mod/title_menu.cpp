@@ -5,9 +5,18 @@
 #include "game/scaleform.hpp"
 #include "game/title_menu_patch.hpp"
 #include "mod/chaos_session.hpp"
+#include "mod/chaos_squad.hpp"
+#include "mod/frame_events.hpp"
+#include "mod/lan_host.hpp"
+#include "mod/lan_role.hpp"
 #include "mod/menu_files.hpp"
+#include "mod/menu_texts.hpp"
 
 #include <array>
+#include <format>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace so::title_menu {
 namespace {
@@ -28,18 +37,53 @@ constexpr uint32_t kLoadSave = CommandHash("titleLoadSave");
 constexpr uint32_t kClose = CommandHash("close");
 
 // --- La opción que agregamos --------------------------------------------------
-// El menú muestra 6 opciones a la vez y el juego ya trae 5. Con una segunda
-// opción nuestra, "Salir" quedaría escondida y habría que bajar para verla.
-constexpr std::array kAddedOptions{
-    game::title_menu_patch::Option{"LOC_ID_PLAY_CHAOS_SQUAD", "PLAY_CHAOS"},  // Este texto ya es del juego.
-};
-constexpr uint32_t kPlayChaos = CommandHash(kAddedOptions[0].command);
+using game::title_menu_patch::Option;
+constexpr Option kPlayChaosOption{"LOC_ID_PLAY_CHAOS_SQUAD", "PLAY_CHAOS"};  // Este texto ya es del juego.
+constexpr Option kDistrictOption{"SUNSETONLINE_DISTRICT", "NEXT_DISTRICT"};
+constexpr Option kRoleOption{"SUNSETONLINE_ROLE", "SWITCH_ROLE"};
+constexpr uint32_t kPlayChaos = CommandHash(kPlayChaosOption.command);
+constexpr uint32_t kNextDistrict = CommandHash(kDistrictOption.command);
+constexpr uint32_t kSwitchRole = CommandHash(kRoleOption.command);
 constexpr const char* kFile = "title";
 
 uintptr_t g_exeBase = 0;
 bool g_commandHooked = false;
 bool g_registered = false;
 game::scaleform::ProcessCommandFn g_originalProcessCommand = nullptr;
+void* g_menuToRefresh = nullptr;  // Solo en el hilo del juego.
+
+std::string DistrictText(bool spanish) {
+  return std::format("{}: {}", spanish ? "DISTRITO DEL CAOS" : "CHAOS DISTRICT", District());
+}
+
+std::string RoleText(bool spanish) {
+  if (lan_role::Current() == LanRole::Host) {
+    return spanish ? "EN GRUPO: ANFITRIÓN" : "ONLINE: HOST";
+  }
+  return spanish ? "EN GRUPO: INVITADO" : "ONLINE: GUEST";
+}
+
+std::vector<Option> OptionsToAdd() {
+  std::vector<Option> options;
+  if (chaos_session::Enabled()) {
+    options.push_back(kPlayChaosOption);
+    options.push_back(kDistrictOption);
+  }
+  if (lan_role::CanSwitch()) {
+    options.push_back(kRoleOption);
+  }
+  return options;
+}
+
+// Vuelve a armar la lista para que se lean los textos nuevos. Esperamos al siguiente
+// fotograma porque el menú todavía está atendiendo la tecla que nos llamó.
+void RefreshList() {
+  if (void* menu = std::exchange(g_menuToRefresh, nullptr)) {
+    const Value withoutIntro = Value::FromBool(false);
+    reinterpret_cast<game::scaleform::CallScreenFn>(g_exeBase + game::scaleform::kCallScreenRva)(
+        menu, "UpdatePlayAsData", &withoutIntro, 1, nullptr, 0.0F, 0, nullptr);
+  }
+}
 
 // Lo mismo que hace el menú al elegir "Continuar": empezar y cerrarse.
 void Continue(void* menu) {
@@ -60,6 +104,16 @@ void ProcessCommandDetour(void* menu, uint32_t command, const Value* args, uint3
     PlayChaosSquad(menu);
     return;
   }
+  if (command == kNextDistrict || command == kSwitchRole) {
+    if (command == kNextDistrict) {
+      NextDistrict();
+    } else {
+      lan_role::Switch();
+      RehostFromMenu();
+    }
+    g_menuToRefresh = menu;
+    return;
+  }
   if (command == kStartCampaign || command == kLoadSave) {
     chaos_session::TakeSwitch();
     chaos_session::CancelRequest();  // Eligió la campaña.
@@ -69,7 +123,12 @@ void ProcessCommandDetour(void* menu, uint32_t command, const Value* args, uint3
 
 }  // namespace
 
-void Init(uintptr_t exeBase) { g_exeBase = exeBase; }
+void Init(uintptr_t exeBase) {
+  g_exeBase = exeBase;
+  menu_texts::Register(std::string(kDistrictOption.textKey), &DistrictText);
+  menu_texts::Register(std::string(kRoleOption.textKey), &RoleText);
+  frame_events::Subscribe(&RefreshList);
+}
 
 void Tick() {
   // Primero los comandos: la opción no debe aparecer si no la podemos atender.
@@ -77,10 +136,10 @@ void Tick() {
     g_commandHooked = hook::Install("Menú", "comandos del menú principal", g_exeBase + kProcessCommandRva,
                                     kProcessCommandExpected, &ProcessCommandDetour, &g_originalProcessCommand);
   }
-  if (g_originalProcessCommand && !g_registered && chaos_session::Enabled()) {
+  if (g_originalProcessCommand && !g_registered && !OptionsToAdd().empty()) {
     g_registered = true;
-    menu_files::Register({kFile, "opción \"Jugar Pelotón Caos\" agregada al menú principal", [](auto& menu) {
-                            return game::title_menu_patch::AddOptions(menu, kAddedOptions);
+    menu_files::Register({kFile, "opciones agregadas al menú principal", [](auto& menu) {
+                            return game::title_menu_patch::AddOptions(menu, OptionsToAdd());
                           }});
   }
 }

@@ -31,9 +31,6 @@ constexpr size_t kValueDataOffset = 0x20;
 constexpr uint32_t kValueTypeMask = 0x8F;
 constexpr uint32_t kValueTypeInt = 3;
 
-// GameNet_Leave(): cierra la sesión de red de esta PC.
-constexpr uintptr_t kLeaveRva = 0x552170;
-
 uintptr_t g_exeBase = 0;
 bool g_hooked = false;
 ProcessCommandFn g_originalProcessCommand = nullptr;
@@ -65,7 +62,7 @@ void ProcessCommandDetour(void* menu, uint32_t command, const void* values, uint
     return;
   }
   log::Info("[Salir] Salir al menú principal: dejo la partida del anfitrión");
-  reinterpret_cast<void (*)()>(g_exeBase + kLeaveRva)();
+  reinterpret_cast<void (*)()>(g_exeBase + game::net::kGameNetLeaveRva)();
 }
 
 }  // namespace

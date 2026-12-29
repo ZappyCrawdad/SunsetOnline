@@ -2,7 +2,9 @@
 
 #include "core/call_hook.hpp"
 #include "core/log.hpp"
+#include "game/lobby.hpp"
 #include "game/net_info.hpp"
+#include "mod/frame_events.hpp"
 #include "mod/room_finder.hpp"
 
 #include <windows.h>
@@ -18,12 +20,12 @@ using namespace game::net;
 // El desvío es una función suelta (la llama el juego), así que lo que necesita
 // saber lo guardamos aquí antes de instalarlo.
 uintptr_t g_exeBase = 0;
-LanRole g_role = LanRole::Off;
 // Lo que el juego pasó a "hospedar" al arrancar; JoinLate lo reutiliza luego.
 void* g_gameNet = nullptr;
 void* g_onResult = nullptr;
 int g_hostCalls = 0;  // Cuántas veces quiso hospedar el juego.
 bool g_joinRequested = false;  // El jugador (o JoinLate) pidió unirse desde la partida.
+bool g_rehostRequested = false;  // El jugador cambió de papel en el menú (solo en el hilo del juego).
 
 template <class Fn>
 Fn GameFunction(uintptr_t rva) {
@@ -102,11 +104,11 @@ bool HostDetour(void* gameNet, void* onResult) {
   g_gameNet = gameNet;
   g_onResult = onResult;
   ++g_hostCalls;
-  if (JoinsFromGameplay(g_role) && !g_joinRequested) {
+  if (JoinsFromGameplay(lan_role::Current()) && !g_joinRequested) {
     log::Info("[LAN] El juego quiere hospedar: dejo que cargue su mundo normal y me uno después");
     return GameFunction<GameNetHostFn>(kGameNetManagerHostRva)(gameNet, onResult);
   }
-  if (JoinsFromGameplay(g_role)) {
+  if (JoinsFromGameplay(lan_role::Current())) {
     // Segunda vez: el intento de unirse desde la partida devolvió el juego al
     // menú. Ahora el mundo ya se preparó una vez, así que nos unimos aquí,
     // igual que el papel Join pero con todo inicializado.
@@ -119,7 +121,7 @@ bool HostDetour(void* gameNet, void* onResult) {
     log::Warn("[LAN] Sigo con la partida local normal, sin red");
     return GameFunction<GameNetHostFn>(kGameNetManagerHostRva)(gameNet, onResult);
   }
-  if (g_role == LanRole::Join) {
+  if (lan_role::Current() == LanRole::Join) {
     log::Info("[LAN] El juego quiere hospedar: en su lugar me uno a la partida encontrada...");
     if (JoinFoundRoom(gameNet, onResult)) {
       return true;
@@ -134,7 +136,23 @@ bool HostDetour(void* gameNet, void* onResult) {
   return GameFunction<GameNetHostFn>(kGameNetManagerHostRva)(gameNet, onResult);
 }
 
+// Cierra la sesión de red y repite el paso del menú que la crea, para que
+// HostDetour lo haga ya con el papel nuevo.
+void RehostWhenReady() {
+  void* lobby = reinterpret_cast<void*>(g_exeBase + game::lobby::kRva);
+  const uint32_t netState = *reinterpret_cast<const uint32_t*>(g_exeBase + kGameNetStateRva);
+  if (!g_rehostRequested || !game::lobby::IsWaiting(lobby) || netState != kGameNetStateInSession) {
+    return;  // Si el menú o la red aún se preparan, esperamos.
+  }
+  g_rehostRequested = false;
+  log::Info("[LAN] Preparo otra vez la partida del menú con el papel nuevo");
+  GameFunction<void (*)()>(kGameNetLeaveRva)();
+  game::lobby::State(lobby) = game::lobby::kStartNetwork;
+}
+
 }  // namespace
+
+void RehostFromMenu() { g_rehostRequested = true; }
 
 bool JoinFoundRoomFromGameplay() {
   if (!g_gameNet) {
@@ -153,9 +171,9 @@ bool JoinFoundRoomFromGameplay() {
   return JoinFoundRoom(g_gameNet, g_onResult);
 }
 
-LanHost::LanHost(const memory::Module& exe, LanRole role) : exe_(exe) {
+LanHost::LanHost(const memory::Module& exe) : exe_(exe) {
   g_exeBase = exe.base;
-  g_role = role;
+  frame_events::Subscribe(&RehostWhenReady);
 }
 
 void LanHost::Tick() {

@@ -5,6 +5,8 @@
 
 #include <array>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 namespace so::menu_texts {
 namespace {
@@ -47,6 +49,13 @@ uintptr_t g_exeBase = 0;
 bool g_hooked = false;
 LocalizeFn g_originalLocalize = nullptr;
 
+struct OwnText {
+  std::string key;
+  TextFn make;
+  std::string last;  // El juego recibe un puntero: el texto tiene que seguir existiendo.
+};
+std::vector<OwnText> g_ownTexts;
+
 bool GameIsInSpanish(void* table) {
   const char* text = g_originalLocalize(table, kLanguageProbeKey);
   return text && std::string_view(text).starts_with(kSpanishProbe);
@@ -55,6 +64,12 @@ bool GameIsInSpanish(void* table) {
 const char* LocalizeDetour(void* table, const char* key) {
   if (key) {
     const When now = chaos_session::Active() ? When::InChaosSquad : When::InCampaign;
+    for (OwnText& own : g_ownTexts) {
+      if (own.key == key) {
+        own.last = own.make(GameIsInSpanish(table));
+        return own.last.c_str();
+      }
+    }
     for (const Replacement& replacement : kReplacements) {
       if (replacement.when == now && replacement.key == key) {
         return GameIsInSpanish(table) ? replacement.spanish : replacement.english;
@@ -67,6 +82,8 @@ const char* LocalizeDetour(void* table, const char* key) {
 }  // namespace
 
 void Init(uintptr_t exeBase) { g_exeBase = exeBase; }
+
+void Register(std::string key, TextFn text) { g_ownTexts.push_back({std::move(key), text, {}}); }
 
 void Tick() {
   if (!g_hooked) {

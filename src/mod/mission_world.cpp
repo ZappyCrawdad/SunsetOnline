@@ -6,6 +6,7 @@
 #include "mod/campaign_guard.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -75,6 +76,7 @@ constexpr std::string_view kCollectiblePrefix = "COLL_";  // Coleccionables: sie
 bool IsRiotMission(std::string_view name) { return name.starts_with("RS_") || name.starts_with("CS_"); }
 
 uintptr_t g_exeBase = 0;
+std::atomic<bool> g_newRound{true};
 
 template <class T>
 T& Field(void* object, size_t offset) {
@@ -152,6 +154,15 @@ void ResetRiotMissions(void* manager, const MissionEntry* missions, int count, c
   }
 }
 
+bool RiotMissionActive(const MissionEntry* missions, int count, const int* savedStates) {
+  for (int i = 0; i < count; ++i) {
+    if (savedStates[i] == kSavedActive && IsRiotMission(MissionName(missions[i]))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 void ForceFinishedCity(void* manager) {
   auto* missions = Field<MissionEntry*>(manager, kMissionsOffset);
   const int count = Field<int>(manager, kMissionCountOffset);
@@ -162,7 +173,11 @@ void ForceFinishedCity(void* manager) {
     return;
   }
 
-  ResetRiotMissions(manager, missions, count, savedStates);
+  if (g_newRound.exchange(false) || !RiotMissionActive(missions, count, savedStates)) {
+    ResetRiotMissions(manager, missions, count, savedStates);
+  } else {
+    log::Info("[Misiones] Otro mundo de la misma ronda: conservo la misión de Chaos Squad en curso");
+  }
   campaign_guard::Capture(manager);
 
   const std::vector<uint32_t> previous = PreviousMissions(manager);
@@ -190,6 +205,8 @@ void ForceFinishedCity(void* manager) {
 }  // namespace
 
 void Init(uintptr_t exeBase) { g_exeBase = exeBase; }
+
+void BeginRound() { g_newRound = true; }
 
 void WorldStartDetour(void* missionManager) {
   const int gameType = reinterpret_cast<int (*)()>(g_exeBase + kGetGameTypeRva)();

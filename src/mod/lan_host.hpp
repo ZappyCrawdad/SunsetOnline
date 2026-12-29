@@ -13,7 +13,7 @@
 // ocurre en su propio hilo y antes de cargar el mundo.
 
 #include "core/memory.hpp"
-#include "mod/lan_experiment.hpp"
+#include "mod/lan_role.hpp"
 
 namespace so {
 
@@ -22,9 +22,13 @@ namespace so {
 // false si aún no los conocemos o si el juego rechaza la unión.
 bool JoinFoundRoomFromGameplay();
 
+// El jugador cambió de papel en el menú principal: vuelve a crear la partida del
+// menú (de red o local) con el papel nuevo. Llamar desde el hilo del juego.
+void RehostFromMenu();
+
 class LanHost {
  public:
-  LanHost(const memory::Module& exe, LanRole role);
+  explicit LanHost(const memory::Module& exe);
 
   // Instala el desvío en cuanto el código del juego esté listo en memoria.
   void Tick();

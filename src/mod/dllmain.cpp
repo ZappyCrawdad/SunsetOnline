@@ -22,11 +22,13 @@
 #include "mod/guest_exit.hpp"
 #include "mod/hero_look.hpp"
 #include "mod/message_queues.hpp"
+#include "mod/own_saves.hpp"
 #include "mod/save_keeper.hpp"
 #include "mod/session_saver.hpp"
 #include "mod/hang_watcher.hpp"
 #include "mod/lan_experiment.hpp"
 #include "mod/lan_host.hpp"
+#include "mod/lan_role.hpp"
 #include "mod/steam_lobby.hpp"
 #include "mod/menu_files.hpp"
 #include "mod/mission_watcher.hpp"
@@ -208,6 +210,13 @@ DWORD WINAPI ModMain(LPVOID self) {
   }
   so::log::Info("Versión del juego soportada (0x{:08X})", timestamp);
 
+  // Lo primero: que el juego no llegue a usar la partida original.
+  if (cfg.ownSaves) {
+    so::own_saves::Init(*exe, dir);
+  } else {
+    so::log::Warn("[Partidas] carpeta_propia = 0: el juego usa tu partida original");
+  }
+
   // Prueba del buscador: si encuentra este texto, sabemos que funciona.
   if (const auto hit = so::memory::FindString(*exe, "-auto_network_game")) {
     so::log::Info("Buscador OK: \"-auto_network_game\" en Sunset.exe+0x{:X}", *hit - exe->base);
@@ -275,16 +284,16 @@ DWORD WINAPI ModMain(LPVOID self) {
   std::optional<so::LanHost> lanHost;
   if (cfg.lanRole != 0) {
     const auto role = static_cast<so::LanRole>(cfg.lanRole);
-    so::log::Info("Experimental activado: lan_role = {} ({})", cfg.lanRole, so::LanRoleName(role));
-    lan.emplace(*exe, role);
+    so::lan_role::Init(role, cfg.autoJoin);
+    lan.emplace(*exe);
     if (role == so::LanRole::Host || role == so::LanRole::Join || so::JoinsFromGameplay(role)) {
-      lanHost.emplace(*exe, role);
+      lanHost.emplace(*exe);
     }
   }
   // Jugar por internet con salas de Steam (anfitrión = lan_role 2, invitado = 5).
-  const bool steamInvites = cfg.steamInvites && (cfg.lanRole == 2 || cfg.lanRole == 5);
+  const bool steamInvites = cfg.steamInvites && so::lan_role::CanSwitch();
   if (steamInvites) {
-    so::steam_lobby::Init(*exe, cfg.lanRole == 2);
+    so::steam_lobby::Init(*exe);
   }
 
   // El vigilante de congelamientos va en su propio hilo: si algo bloquea
@@ -302,6 +311,7 @@ DWORD WINAPI ModMain(LPVOID self) {
   for (;;) {
     Sleep(static_cast<DWORD>(cfg.watchIntervalMs));
     ++heartbeat;
+    so::own_saves::Tick();
     if (shutdown.Closing()) {
       continue;
     }
