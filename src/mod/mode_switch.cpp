@@ -29,13 +29,32 @@ using LobbyUpdateFn = void (*)(void* lobby, float seconds);
 constexpr size_t kLobbyRunningOffset = 0x08;
 constexpr int32_t kLobbyRunning = 4;  // Si no, el estado puede ser el de la vez anterior.
 constexpr size_t kLobbyStateOffset = 0x14;
+constexpr int32_t kLobbyLoadingSave = 4;
 constexpr int32_t kLobbyWaiting = 5;  // Ya leyó las partidas guardadas y espera a que el jugador elija.
+constexpr size_t kSaveLoadedOffset = 0x1C;  // byte: 1 = la partida guardada se leyó bien.
 
 // ContinueLatest(sala): lo mismo que elegir "Continuar". Carga la partida más
 // reciente y, cuando termina, la sala llama sola a StartGame. El desvío de
 // chaos_squad.cpp lo convierte en Pelotón Caos si estaba pedido.
 constexpr uintptr_t kContinueLatestRva = 0x2BA370;
 using ContinueLatestFn = void (*)(void* lobby);
+
+// ListSaves(sala): hace la lista de partidas guardadas y apunta cuál es la más
+// reciente. La pantalla de título la llama al abrirse, pero nosotros llegamos
+// antes. Cada guardado crea un archivo nuevo y borra el anterior, así que sin esto
+// "Continuar" busca uno que ya no existe y el juego empieza una partida desde cero.
+constexpr uintptr_t kListSavesRva = 0x2BA6F0;
+struct SaveList {
+  const void* first;
+  const void* last;
+};
+using ListSavesFn = const SaveList* (*)(void* lobby);
+constexpr uintptr_t kLatestSaveRva = 0x42ACB9C;  // uint32: el número de la más reciente.
+
+// IsBusy(gestor de guardado): todavía está leyendo o escribiendo.
+constexpr uintptr_t kSaveManagerRva = 0x42AC0F0;
+constexpr uintptr_t kSaveBusyRva = 0x1884960;
+using SaveBusyFn = bool (*)(void* manager);
 
 constexpr auto kPatience = 20s;        // Si en este tiempo no empezó, que elija el jugador.
 constexpr auto kLoadStarted = 8s;      // La carga del juego ya tuvo que pedir su propia pantalla.
@@ -44,7 +63,8 @@ constexpr int kMaxLoadingRequests = 3;
 enum class Step {
   Idle,
   Leaving,   // Saliendo al menú, o esperando a que se pueda empezar.
-  Starting,  // Cargando la partida guardada; falta que el juego ponga su pantalla de carga.
+  Loading,   // Leyendo la partida guardada.
+  Starting,  // El juego ya empieza; falta que ponga su pantalla de carga.
 };
 
 uintptr_t g_exeBase = 0;
@@ -78,6 +98,10 @@ int32_t LobbyField(void* lobby, size_t offset) {
   return *reinterpret_cast<const int32_t*>(static_cast<uint8_t*>(lobby) + offset);
 }
 
+bool SavesBusy() {
+  return reinterpret_cast<SaveBusyFn>(g_exeBase + kSaveBusyRva)(reinterpret_cast<void*>(g_exeBase + kSaveManagerRva));
+}
+
 bool IsWaiting(void* lobby) {
   return LobbyField(lobby, kLobbyRunningOffset) == kLobbyRunning && LobbyField(lobby, kLobbyStateOffset) == kLobbyWaiting;
 }
@@ -94,6 +118,13 @@ void StartPending(void* lobby) {
     Finish();  // El jugador se adelantó y eligió él.
     return;
   }
+  if (SavesBusy()) {
+    return;  // Aún guarda la partida que acabamos de dejar.
+  }
+  const SaveList* saves = reinterpret_cast<ListSavesFn>(g_exeBase + kListSavesRva)(lobby);
+  if (saves->first == saves->last) {
+    return;  // Sin partidas guardadas no hay nada que continuar.
+  }
   reinterpret_cast<ContinueLatestFn>(g_exeBase + kContinueLatestRva)(lobby);
   if (IsWaiting(lobby)) {
     return;  // El juego aún no pudo; lo repetimos en el siguiente fotograma.
@@ -104,8 +135,17 @@ void StartPending(void* lobby) {
   } else {
     chaos_session::CancelRequest();
   }
-  log::Info("[Cambio] Menú listo; empiezo {}", mode == Mode::ChaosSquad ? "Pelotón Caos" : "la campaña");
-  Enter(Step::Starting);
+  log::Info("[Cambio] Menú listo; cargo la partida guardada {} y empiezo {}",
+            *reinterpret_cast<const uint32_t*>(g_exeBase + kLatestSaveRva),
+            mode == Mode::ChaosSquad ? "Pelotón Caos" : "la campaña");
+  Enter(Step::Loading);
+}
+
+// Si la lectura falla, el juego empezaría una partida nueva desde cero. Antes de
+// que lo haga, volvemos a dejar el menú esperando al jugador.
+bool LoadFailed(void* lobby) {
+  return LobbyField(lobby, kLobbyStateOffset) == kLobbyLoadingSave && !SavesBusy() &&
+         static_cast<const uint8_t*>(lobby)[kSaveLoadedOffset] == 0;
 }
 
 // Con la carga del juego ya en pantalla, soltamos la nuestra.
@@ -120,6 +160,11 @@ void ReleaseWhenLoading() {
 
 void LobbyUpdateDetour(void* lobby, float seconds) {
   const bool wasWaiting = IsWaiting(lobby);
+  if (g_step == Step::Loading && LoadFailed(lobby)) {
+    log::Warn("[Cambio] La partida guardada no se pudo leer; no empiezo para no crear una desde cero");
+    *reinterpret_cast<int32_t*>(static_cast<uint8_t*>(lobby) + kLobbyStateOffset) = kLobbyWaiting;
+    GiveUp();
+  }
   g_originalLobbyUpdate(lobby, seconds);
   if (g_step == Step::Idle) {
     return;
@@ -129,7 +174,9 @@ void LobbyUpdateDetour(void* lobby, float seconds) {
     g_loggedLobbyState = state;
     log::Info("[Cambio] Menú principal en estado {}", state);
   }
-  if (g_step == Step::Leaving) {
+  if (g_step == Step::Loading && state != kLobbyLoadingSave) {
+    Enter(Step::Starting);
+  } else if (g_step == Step::Leaving) {
     CoverScreen();
     // El juego termina de prepararse en el primer fotograma de la espera.
     if (wasWaiting && IsWaiting(lobby)) {
@@ -140,7 +187,7 @@ void LobbyUpdateDetour(void* lobby, float seconds) {
 
 // Corre siempre: en la partida, en las cargas y en el menú.
 void OnFrame() {
-  if (g_step == Step::Leaving && Clock::now() - g_stepSince > kPatience) {
+  if ((g_step == Step::Leaving || g_step == Step::Loading) && Clock::now() - g_stepSince > kPatience) {
     GiveUp();
   } else {
     ReleaseWhenLoading();

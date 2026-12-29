@@ -2,7 +2,7 @@
 
 Mod para intentar devolver el multijugador (Chaos Squad) a Sunset Overdrive en Steam PC.
 
-**Versión 0.87.0: multijugador LAN funcionando entre dos PCs, y Chaos Squad jugable en una PC** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
+**Versión 0.88.0: multijugador LAN funcionando entre dos PCs, y Chaos Squad jugable en una PC** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
 (`SunsetOnline.log`), el mod puede usar las funciones de LAN del juego según `lan_role` en el
 `.ini`. En `commandline.txt` hacen falta `-lan` y `-cryptography none` en **todas** las PCs
 (el cifrado de fábrica usaba una clave del servicio en línea, que ya no existe):
@@ -161,7 +161,10 @@ En la 0.80 la pestaña no se veía: la barra no crea sus botones, usa los 6 que 
 Está a la derecha de Marcadores. En la 0.82 su pantalla salía vacía por un byte mal contado; la 0.83 lo corrige,
 comprueba el menú después de cambiarlo y pone la imagen en el lado derecho. La 0.85 cambia de modo
 con la pantalla de carga puesta (`mode_switch.cpp`), para no pasar por el menú principal. La 0.85 y la 0.86
-esperaban un estado del menú que solo llega después de elegir "Continuar"; la 0.87 hace esa elección ella misma (falta probarlo).
+esperaban un estado del menú que solo llega después de elegir "Continuar"; la 0.87 hace esa elección ella misma y ya entra directo.
+**No uses la 0.87:** elegía "Continuar" antes de que el juego actualizara su lista de partidas guardadas, no encontraba la
+última y empezaba una desde cero. La 0.88 actualiza la lista antes y, si la lectura falla, se queda en el menú (falta probarlo).
+Salir de Pelotón Caos desde las opciones de la pausa también regresa a la campaña.
 
 **Misiones de Pelotón Caos entre dos PCs:** en la primera prueba por internet, la estructura de "Derribar las torretas"
 no recibía daño. Está apagada hasta que llega una señal del juego; `mission_start_guard.cpp` la manda si no llega en 30 s

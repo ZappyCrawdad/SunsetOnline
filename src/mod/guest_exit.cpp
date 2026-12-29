@@ -3,6 +3,8 @@
 #include "core/hook_installer.hpp"
 #include "core/log.hpp"
 #include "game/session.hpp"
+#include "mod/chaos_session.hpp"
+#include "mod/mode_switch.hpp"
 
 #include <array>
 #include <cstddef>
@@ -55,6 +57,11 @@ void ProcessCommandDetour(void* menu, uint32_t command, const void* values, uint
   }
   if (!game::session::IsGuest(g_exeBase)) {
     log::Info("[Salir] Salir al menú principal: el juego cierra su propia partida");
+    // Salir de Pelotón Caos regresa a la campaña, como en el original. Si ya hay un
+    // cambio de modo pedido, esta salida es parte de él.
+    if (chaos_session::Active() && !chaos_session::SwitchPending()) {
+      mode_switch::Begin(chaos_session::Mode::Campaign, [] {});
+    }
     return;
   }
   log::Info("[Salir] Salir al menú principal: dejo la partida del anfitrión");

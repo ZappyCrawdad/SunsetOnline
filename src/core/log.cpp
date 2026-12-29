@@ -27,7 +27,11 @@ const char* LevelName(Level level) {
 void Init(const std::filesystem::path& file, Level minLevel) {
   std::lock_guard lock(g_mutex);
   g_minLevel = minLevel;
-  // trunc: cada partida empieza con un log limpio.
+  // Cada vez que se abre el juego empieza un log limpio; el anterior queda al lado.
+  std::filesystem::path previous = file;
+  previous.replace_filename(file.stem().wstring() + L"_anterior.log");
+  std::error_code ignored;  // La primera vez no hay log anterior.
+  std::filesystem::rename(file, previous, ignored);
   g_file.open(file, std::ios::out | std::ios::trunc);
 }
 
