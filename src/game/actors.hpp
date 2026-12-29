@@ -47,6 +47,9 @@ inline bool IsOn(const Actor* a) { return a->flags & kOn; }
 inline bool IsShown(const Actor* a) { return !(a->model->flags & kModelHidden); }
 inline bool IsShared(const Actor* a) { return a->netId != kNoNetId; }
 
+// El modelo empieza con su matriz de 4x4; la última fila es la posición (x, y, z).
+inline const float* PositionOf(const Actor* a) { return reinterpret_cast<const float*>(a->model) + 12; }
+
 inline uint32_t RefOf(const Actor* a) { return ((a->generation & 0x7FFU) << 20) | (a->index & 0xFFFFF); }
 
 inline Actor* FindByRef(uintptr_t exeBase, uint32_t ref) {

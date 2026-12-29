@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(SunsetOnline VERSION 0.96.5 LANGUAGES CXX)
+project(SunsetOnline VERSION 0.96.6 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -45,6 +45,7 @@ add_library(SunsetOnline SHARED
   src/mod/guest_exit.cpp
   src/mod/city_sync.cpp
   src/mod/guest_world.cpp
+  src/mod/mission_rescue.cpp
   src/mod/scene_cast.cpp
   src/mod/hero_look.cpp
   src/mod/code_gate.cpp

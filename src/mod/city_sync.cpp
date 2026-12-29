@@ -91,6 +91,7 @@ constexpr auto kGuestInterval = 200ms;
 constexpr auto kAskInterval = 4s;
 constexpr auto kReportInterval = 10s;
 constexpr auto kSharedReportInterval = 30s;
+constexpr int kMaxDeleteLogs = 200;
 constexpr int kMaxFixes = 12;  // Si algo del juego insiste en cambiarlo, lo dejamos.
 
 // --- Estado ------------------------------------------------------------------------
@@ -209,6 +210,17 @@ void DrawStepDetour(ScriptStep* step, uint32_t message, uint32_t from) {
   }
 }
 
+// Para saber por qué desaparecen los personajes de una misión: así se ve si los quitó un guion.
+void LogDeletedByScript(const Actor* a) {
+  static int logs = 0;
+  if (!a->model || logs >= kMaxDeleteLogs) {
+    return;
+  }
+  ++logs;
+  const float* place = actors::PositionOf(a);
+  log::Info("[Ciudad] Un guion borró algo creado durante la partida en ({:.0f}, {:.0f}, {:.0f})", place[0], place[1], place[2]);
+}
+
 void DeleteStepDetour(ScriptStep* step, uint32_t message, uint32_t from) {
   if (g_listening) {
     uint32_t* refs = nullptr;
@@ -216,6 +228,9 @@ void DeleteStepDetour(ScriptStep* step, uint32_t message, uint32_t from) {
         GameFunction<int (*)(void*, uint32_t**, uint32_t)>(kStepActorListRva)(step->data, &refs, kDeleteTargetsName);
     for (int i = 0; refs && i < count; ++i) {
       Actor* a = FindByRef(refs[i]);
+      if (a && !actors::ComesFromFiles(FileIdOf(a))) {
+        LogDeletedByScript(a);
+      }
       if (a && !actors::IsShared(a)) {  // Los compartidos ya desaparecen solos en todas las PCs.
         Note(a, kGone);
       }

@@ -7,6 +7,7 @@
 #include "core/config.hpp"
 #include "mod/menu_files.hpp"
 #include "mod/menu_texts.hpp"
+#include "mod/mission_rescue.hpp"
 #include "mod/mission_world.hpp"
 #include "mod/player_guard.hpp"
 #include "mod/player_identity.hpp"
@@ -475,6 +476,13 @@ void PrepareRound(void* manager) {
   log::Warn("[Chaos] No encontré ninguna misión normal en la zona; el juego irá a la defensa nocturna");
 }
 
+// El guion de una misión, o nullptr si no hay misión con ese hash.
+const char* ScriptOf(void* manager, uint32_t hash) {
+  void* config = Field<void*>(manager, kRiotConfigOffset);
+  uint8_t* mission = (config && hash != 0) ? FindMission(config, hash) : nullptr;
+  return mission ? Field<const char*>(mission, kMissionScriptOffset) : nullptr;
+}
+
 // Apunta en el log una misión: su nombre, su guion y cómo va según el gestor de misiones.
 void LogMission(void* manager, const char* label, uint32_t hash) {
   void* config = Field<void*>(manager, kRiotConfigOffset);
@@ -534,6 +542,7 @@ void RiotUpdateDetour(void* manager, float dt) {
   }
   g_originalRiotUpdate(manager, dt);
   player_guard::Update(dt);
+  mission_rescue::Update(ScriptOf(manager, Field<uint32_t>(manager, kRiotMissionHashOffset)));
   const RiotSnapshot now = TakeSnapshot(manager);
   if (!(now == g_lastRiot)) {
     log::Info("[Chaos] Director 0x{:X}: estado {} -> {} | autoridad = {} | listo = {} | zonas activas = {} "
@@ -587,6 +596,7 @@ ChaosSquad::ChaosSquad(const memory::Module& exe, bool enabled, int areaIndex) :
   g_exeBase = exe.base;
   g_areaIndex = areaIndex < kDistrictsWithMissions ? areaIndex : 0;
   chaos_session::Init(enabled);
+  mission_rescue::Init(exe.base);
   mission_world::Init(exe.base);
   player_guard::Init(exe.base);
   campaign_guard::Init(exe.base);

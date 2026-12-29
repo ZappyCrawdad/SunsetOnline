@@ -1,11 +1,12 @@
 # Pendientes
 
-Actualizado con la versión 0.96.5.
+Actualizado con la versión 0.96.6.
 
 ## Por programar
 
 ### Chaos Squad
 - [ ] Defensa Nocturna empezada por el invitado: al perder, los resultados salen hasta que se acaba el tiempo.
+- [ ] "Escort the Scouts" (distrito 2): los exploradores desaparecen y la misión ni falla ni termina. Falta el registro del anfitrión; desde la 0.96.6 dice si los borró un guion.
 - [ ] Cabinas de fotos: entrar a Chaos Squad desde la ciudad, como en Xbox.
 
 ### Multijugador
@@ -34,6 +35,7 @@ Actualizado con la versión 0.96.5.
 - [ ] Jugar un rato largo como invitado sin que el juego se cierre (lista de objetos, 0.96.2). Si el registro dice `[Objetos]`, buscar qué escribe sobre los huecos libres.
 - [x] Viaje rápido por separado (0.95).
 - [ ] Una ronda completa de Chaos Squad: Defensa Nocturna, premio final, votación y que la segunda ronda empiece (0.96).
+- [ ] Ctrl + F8 (anfitrión, 2 segundos) da por fallida una misión atorada y la ronda sigue (0.96.6).
 - [ ] Recolectar puntos: ¿cuentan los que recoge la PC 2? (el log del anfitrión lo apunta con `[Recolectar]`).
 - [ ] Estructura que hay que destruir: ¿baja su vida con los dos jugadores?
 - [ ] Lo que compra o gasta la PC 2 sigue ahí al volver a su partida (0.94).
