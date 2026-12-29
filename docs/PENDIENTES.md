@@ -8,6 +8,10 @@ Actualizado con la versión 0.96.6.
 - [ ] Defensa Nocturna empezada por el invitado: al perder, los resultados salen hasta que se acaba el tiempo.
 - [ ] "Escort the Scouts" (distrito 2): los exploradores desaparecen y la misión ni falla ni termina. Falta el registro del anfitrión; desde la 0.96.6 dice si los borró un guion.
 - [ ] Cabinas de fotos: entrar a Chaos Squad desde la ciudad, como en Xbox.
+- [ ] Sala original de Chaos Squad ("Chaos Squad Lobby": distritos, pública o privada, invitar). Sigue en el juego
+  (`PopupRiotSquadMenuUI`, película `riotSquadMenu`, objeto 0x3C19210; se abre con 0x4E5DA0(popup, 0) y vtbl+0x40), pero nada la
+  abre y su "Search" (0x4E5310) solo busca, nunca crea partida. Idea: abrirla en lugar de "Distrito del Caos", usar los distritos
+  marcados, que "Search" inicie como anfitrión y "Send Invite" abra la invitación de Steam. Probar primero si abre en el menú principal.
 
 ### Multijugador
 - [ ] Pantallas que salen en la PC 1 y no en la PC 2.
