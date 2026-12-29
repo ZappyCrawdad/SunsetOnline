@@ -1,0 +1,40 @@
+# Pendientes
+
+Actualizado con la versión 0.95.0.
+
+## Por programar
+
+### Chaos Squad
+- [ ] Votación para seguir a otra ronda después de la Defensa Nocturna: revisar que funcione en PC (Sunset Overdrive Reborn tuvo que arreglarla).
+- [ ] Defensa Nocturna empezada por el invitado: al perder, los resultados salen hasta que se acaba el tiempo.
+- [ ] Cabinas de fotos: entrar a Chaos Squad desde la ciudad, como en Xbox.
+- [ ] Elegir el distrito desde el menú, sin editar el `.ini`.
+
+### Multijugador
+- [ ] Elegir desde el menú si esta PC es anfitrión o invitado, sin editar el `.ini`.
+- [ ] Pantallas que salen en la PC 1 y no en la PC 2.
+- [ ] Vista aérea que se queda en el invitado al cancelar un desafío: confirmar si sigue pasando y arreglarla.
+- [ ] Más de 2 jugadores: nunca se ha intentado.
+- [ ] Misiones de los DLC en grupo.
+- [ ] Posible cierre del invitado si el anfitrión tiene más de 64 misiones completadas (Reborn lo arregló).
+
+### Detalles
+- [ ] Animaciones de entrada y salida del viaje rápido en grupo (la 0.95 se las salta).
+
+## Por probar
+
+### Una PC
+- [ ] Guardar a mano en la campaña después de salir de Chaos Squad, sin que se cierre el juego (0.93).
+
+### Dos PCs
+- [x] Viaje rápido por separado (0.95).
+- [ ] Una ronda completa de Chaos Squad: Defensa Nocturna, premio final y votación.
+- [ ] Recolectar puntos: ¿cuentan los que recoge la PC 2? (el log del anfitrión lo apunta con `[Recolectar]`).
+- [ ] Estructura que hay que destruir: ¿baja su vida con los dos jugadores?
+- [ ] Lo que compra o gasta la PC 2 sigue ahí al volver a su partida (0.94).
+- [ ] El cuerpo y la ropa de cada quien se ven bien en las dos pantallas (0.92).
+- [ ] Personas y enemigos ya no desaparecen en la PC 2, y las escenas también salen ahí (0.86).
+- [ ] La PC 2 como anfitrión.
+
+### Con un amigo por internet
+- [ ] Repetir la partida por invitación de Steam con la versión actual.

@@ -102,9 +102,7 @@ se cancela, porque los demás pueden seguir jugándola. La idea de usar ese tele
 
 ### Pendientes
 
-- Al perder una Defensa Nocturna empezada desde la PC del invitado, los resultados
-  salen hasta que se acaba el tiempo, no en el momento de la derrota. Si la empieza
-  el anfitrión, funciona bien.
+Lo que falta por programar y por probar está en [docs/PENDIENTES.md](docs/PENDIENTES.md).
 
 <p align="center"><img src="docs/img/separador.webp" alt="" width="100%"></p>
 
