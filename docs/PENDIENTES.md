@@ -1,6 +1,6 @@
 # Pendientes
 
-Actualizado con la versión 0.96.2.
+Actualizado con la versión 0.96.3.
 
 ## Por programar
 
@@ -40,4 +40,5 @@ Actualizado con la versión 0.96.2.
 - [ ] La PC 2 como anfitrión, elegido en el menú (0.96).
 
 ### Con un amigo por internet
+- [ ] Entrar a la partida cuando el anfitrión ya se alejó de donde empezó (0.96.3).
 - [ ] Repetir la partida por invitación de Steam con la versión actual.

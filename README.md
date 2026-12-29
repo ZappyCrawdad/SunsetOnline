@@ -2,7 +2,7 @@
 
 Mod para intentar devolver el multijugador (Chaos Squad) a Sunset Overdrive en Steam PC.
 
-**Versión 0.96.2: multijugador LAN funcionando entre dos PCs, y Chaos Squad jugable en una PC** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
+**Versión 0.96.3: multijugador LAN funcionando entre dos PCs, y Chaos Squad jugable en una PC** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
 (`SunsetOnline.log`), el mod puede usar las funciones de LAN del juego según `lan_role` en el
 `.ini`. En `commandline.txt` hacen falta `-lan` y `-cryptography none` en **todas** las PCs
 (el cifrado de fábrica usaba una clave del servicio en línea, que ya no existe):
@@ -62,6 +62,14 @@ En las dos PCs, en tu copia de pruebas:
 Desde la 0.96 nadie se une solo. Los papeles que lo hacían (`lan_role` 3 y 4) son para pruebas y piden
 `union_automatica=1`. El cambio de papel (`lan_role.cpp`, `lan_host.cpp`) cierra la sesión de red del menú y repite
 el paso que la crea.
+
+### Entrar cuando el anfitrión ya avanzó
+
+El invitado carga las partes de la ciudad que rodean el último punto de control, pero solo llegan las que el anfitrión tiene
+cargadas alrededor de su personaje. Si el anfitrión se había alejado, la carga podía no terminar nunca. Desde la 0.96.3
+(`guest_world.cpp`) el anfitrión manda su posición por la sala de Steam y el invitado carga la ciudad alrededor de él. Si algo
+sigue sin llegar, vuelve a pedirlo y, al final, entra sin esa parte. En red local no viaja la posición: solo queda lo segundo.
+La causa y la solución se conocen gracias a Sunset Overdrive Reborn. Falta probarlo.
 
 ### Tus partidas guardadas
 

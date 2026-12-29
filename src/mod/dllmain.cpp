@@ -21,6 +21,7 @@
 #include "mod/code_gate.hpp"
 #include "mod/game_fixes.hpp"
 #include "mod/guest_exit.hpp"
+#include "mod/guest_world.hpp"
 #include "mod/hero_look.hpp"
 #include "mod/message_queues.hpp"
 #include "mod/own_saves.hpp"
@@ -268,6 +269,7 @@ DWORD WINAPI ModMain(LPVOID self) {
   so::cinematic_watch::Init(exe->base);
   so::fast_travel::Init(*exe);
   so::guest_exit::Init(exe->base);
+  so::guest_world::Init(*exe);
   so::hero_look::Init(exe->base);
   so::message_queues::Init(exe->base);
   so::save_keeper::Init(*exe, dir);
@@ -343,6 +345,7 @@ DWORD WINAPI ModMain(LPVOID self) {
       so::frame_events::Tick();
       so::fast_travel::Tick();
       so::guest_exit::Tick();
+      so::guest_world::Tick();
       so::hero_look::Tick();
       so::message_queues::Tick();
     }
