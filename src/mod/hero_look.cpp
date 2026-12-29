@@ -2,6 +2,7 @@
 
 #include "core/hook_installer.hpp"
 #include "core/log.hpp"
+#include "mod/frame_events.hpp"
 
 #include <array>
 
@@ -91,7 +92,8 @@ void SaveLoadedDetour(int type, int user, int error, void* unknown, void* lobby)
   if (error == 0) {
     log::Info("[Aspecto] Partida leída con el cuerpo {}", BodyName(UseCampaignBody()));
   } else {
-    log::Warn("[Partidas] El juego no pudo leer la partida (error {})", error);
+    // Normal: el juego también busca partidas que no tienes, como la de Chaos Squad.
+    log::Info("[Partidas] Otra partida que el juego buscó y no leyó (tipo {}, usuario {}, error {})", type, user, error);
   }
   g_originalSaveLoaded(type, user, error, unknown, lobby);
 }
@@ -115,9 +117,16 @@ void SpawnHeroDetour(void* system, uint32_t player, void* place, const void* mat
   g_originalSpawnHero(system, player, place, matrix, flag);
 }
 
+// En la PC del invitado, el personaje lo crea el anfitrión y SpawnHeroDetour no se
+// ejecuta. Por eso revisamos las fichas en cada fotograma: solo compara dos números.
+void OnFrame() { UseCampaignBody(); }
+
 }  // namespace
 
-void Init(uintptr_t exeBase) { g_exeBase = exeBase; }
+void Init(uintptr_t exeBase) {
+  g_exeBase = exeBase;
+  frame_events::Subscribe(&OnFrame);
+}
 
 void Tick() {
   if (!g_loadHooked) {

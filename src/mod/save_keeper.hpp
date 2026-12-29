@@ -7,7 +7,7 @@
 // ninguno bueno y la campaña empieza desde cero. Con este módulo el juego nunca
 // borra una partida:
 //   - La que borra se mueve a la carpeta SunsetOnline_partidas, junto al juego.
-//   - Si es la última completa que queda, se deja donde está.
+//   - Si es la última completa que queda, o la que acaba de escribir, se deja donde está.
 //   - La campaña con la que entraste a Chaos Squad no se mueve hasta que vuelves
 //     a la campaña y el juego la guarda de nuevo.
 

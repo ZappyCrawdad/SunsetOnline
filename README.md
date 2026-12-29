@@ -2,7 +2,7 @@
 
 Mod para intentar devolver el multijugador (Chaos Squad) a Sunset Overdrive en Steam PC.
 
-**Versión 0.91.0: multijugador LAN funcionando entre dos PCs, y Chaos Squad jugable en una PC** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
+**Versión 0.92.0: multijugador LAN funcionando entre dos PCs, y Chaos Squad jugable en una PC** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
 (`SunsetOnline.log`), el mod puede usar las funciones de LAN del juego según `lan_role` en el
 `.ini`. En `commandline.txt` hacen falta `-lan` y `-cryptography none` en **todas** las PCs
 (el cifrado de fábrica usaba una clave del servicio en línea, que ya no existe):
@@ -166,12 +166,13 @@ esperaban un estado del menú que solo llega después de elegir "Continuar"; la 
 última y empezaba una desde cero. La 0.88 actualiza la lista antes y, si la lectura falla, se queda en el menú.
 Salir de Pelotón Caos desde las opciones de la pausa también regresa a la campaña.
 
-**Aspecto del personaje (0.91, falta probarlo):** al entrar a Pelotón Caos o volver de ahí, el personaje aparecía mezclado con
+**Aspecto del personaje (0.91, probado en una PC; la 0.92 lo extiende al invitado, falta probarlo):** al entrar a Pelotón Caos o volver de ahí, el personaje aparecía mezclado con
 otro. El juego tiene dos fichas de personaje, una para la campaña y otra para Pelotón Caos, y la segunda empieza vacía, con el
 cuerpo 0. `hero_look.cpp` le copia el cuerpo de tu campaña. **No uses la 0.90:** leía la ficha vacía y ponía el cuerpo equivocado.
 
-**Protección de las partidas (0.91):** cada vez que guarda, el juego borra el archivo anterior. Si el nuevo sale mal, no queda
-ninguno. `save_keeper.cpp` mueve lo que el juego borra a la carpeta `SunsetOnline_partidas` (las últimas 40), nunca deja borrar la
+**Protección de las partidas (0.91):** cada vez que guarda, el juego borra el archivo anterior. Pero el nombre
+lleva la hora con segundos: si guarda dos veces en el mismo segundo, como al entrar a Pelotón Caos, borra la que acaba de escribir y
+no queda ninguna. `save_keeper.cpp` mueve lo que el juego borra a la carpeta `SunsetOnline_partidas` (las últimas 40), nunca deja borrar la
 última partida completa y conserva en su lugar la campaña con la que entraste a Pelotón Caos hasta que vuelves a guardarla.
 Por eso, borrar tu única partida desde el menú del juego no tiene efecto.
 

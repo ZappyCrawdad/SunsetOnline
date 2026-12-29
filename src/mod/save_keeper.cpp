@@ -7,6 +7,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <fstream>
@@ -24,6 +25,7 @@ namespace {
 namespace fs = std::filesystem;
 
 constexpr size_t kMaxArchived = 40;  // Unos 6 MB.
+constexpr auto kJustWritten = std::chrono::seconds(10);
 constexpr int kMaxTries = 40;        // Unos 20 s.
 constexpr std::string_view kSaveMagic = "1TAD";
 
@@ -94,6 +96,20 @@ bool HasWholeSaveBesides(const fs::path& folder, std::initializer_list<fs::path>
   });
 }
 
+// El nombre lleva la hora con segundos. Si el juego guarda dos veces en el mismo
+// segundo (pasa al entrar a Chaos Squad), las dos usan el mismo archivo, y al borrar
+// "la anterior" borra la que acaba de escribir.
+bool IsLatestJustWritten(const fs::path& save) {
+  std::error_code error;
+  const auto written = fs::last_write_time(save, error);
+  if (error || fs::file_time_type::clock::now() - written > kJustWritten) {
+    return false;
+  }
+  const auto saves = ListSaves(save.parent_path());
+  return std::none_of(saves.begin(), saves.end(),
+                      [&](const fs::path& other) { return other != save && fs::last_write_time(other, error) > written; });
+}
+
 void RemoveOldest() {
   auto saves = ListSaves(g_archive);
   if (saves.size() <= kMaxArchived) {
@@ -128,6 +144,10 @@ void Archive(const fs::path& save) {
 void OnGameDeletes(const fs::path& save) {
   const std::scoped_lock lock(g_mutex);
   const std::string name = save.filename().string();
+  if (IsLatestJustWritten(save)) {
+    log::Warn("[Partidas] El juego quería borrar {}, que acaba de guardar; la conservo", name);
+    return;
+  }
   if (chaos_session::Active() && g_campaignSave.empty()) {
     g_campaignSave = save;
     log::Info("[Partidas] {} es tu campaña antes de Chaos Squad; la dejo en su carpeta", name);
