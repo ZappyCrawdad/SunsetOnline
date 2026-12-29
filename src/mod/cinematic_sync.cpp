@@ -3,6 +3,7 @@
 #include "core/hook_installer.hpp"
 #include "core/log.hpp"
 #include "game/component.hpp"
+#include "mod/scene_cast.hpp"
 
 #include <array>
 #include <cstddef>
@@ -122,7 +123,8 @@ WaitingScene* FindWaiting(void* scene) {
 
 void* MakeSceneDetour(void* data, bool active) {
   const uint32_t fileId = data ? Field<uint32_t>(data, kDataFileIdOffset) : 0;
-  void* actor = g_originalMakeScene(data, active);
+  alignas(16) scene_cast::SceneData translated;
+  void* actor = g_originalMakeScene(scene_cast::FindCast(data, translated), active);
   void* scene = actor ? game::FindComponent(g_exeBase, actor, kSceneTypeRva) : nullptr;
   if (scene) {
     // La memoria de una escena vieja se reutiliza: su apunte ya no vale.
@@ -165,12 +167,19 @@ void FollowHostDetour(void* scene) {
 
 }  // namespace
 
-void Init(uintptr_t exeBase) { g_exeBase = exeBase; }
+void Init(uintptr_t exeBase) {
+  g_exeBase = exeBase;
+  scene_cast::Init(exeBase);
+}
 
 void Tick() {
   if (!g_makeHooked) {
     g_makeHooked = hook::Install("Escena", "creación de escenas", g_exeBase + kMakeSceneRva, kMakeSceneExpected,
                                  &MakeSceneDetour, &g_originalMakeScene);
+  }
+  // Los nombres que pone scene_cast los traduce MakeSceneDetour: sin él, no se pueden usar.
+  if (g_originalMakeScene) {
+    scene_cast::Tick();
   }
   // Sin los apuntes de MakeScene, una escena que espera no arrancaría nunca.
   if (g_originalMakeScene && !g_updateHooked) {

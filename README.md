@@ -2,7 +2,7 @@
 
 Mod para intentar devolver el multijugador (Chaos Squad) a Sunset Overdrive en Steam PC.
 
-**Versión 0.96.4: multijugador LAN funcionando entre dos PCs, y Chaos Squad jugable en una PC** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
+**Versión 0.96.5: multijugador LAN funcionando entre dos PCs, y Chaos Squad jugable en una PC** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
 (`SunsetOnline.log`), el mod puede usar las funciones de LAN del juego según `lan_role` en el
 `.ini`. En `commandline.txt` hacen falta `-lan` y `-cryptography none` en **todas** las PCs
 (el cifrado de fábrica usaba una clave del servicio en línea, que ya no existe):
@@ -77,6 +77,12 @@ Los guiones que ponen o quitan cosas en la ciudad (por ejemplo, la decoración d
 PC del anfitrión. Desde la 0.96.4 (`city_sync.cpp`) el anfitrión manda la lista de lo que cambiaron y el invitado deja sus
 objetos igual. Las dos PCs necesitan la 0.96.4 y solo funciona por la sala de Steam, no en red local. Todavía no viajan los
 objetos que un guion mueve o anima (puertas, por ejemplo). La idea viene de Sunset Overdrive Reborn. Falta probarlo.
+
+### Los personajes de las escenas
+
+El anfitrión decía quién hace cada papel de una escena con el hueco que ocupa en su memoria, y en la otra PC ese hueco es de
+otra cosa: un enemigo podía salir convertido en un objeto. Desde la 0.96.5 (`scene_cast.cpp`) lo dice con un número que vale en
+todas las PCs. Las dos necesitan la 0.96.5. La idea viene de Sunset Overdrive Reborn. Falta probarlo.
 
 ### Tus partidas guardadas
 

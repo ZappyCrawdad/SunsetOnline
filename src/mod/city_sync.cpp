@@ -2,6 +2,7 @@
 
 #include "core/hook_installer.hpp"
 #include "core/log.hpp"
+#include "game/actors.hpp"
 #include "game/session.hpp"
 #include "mod/frame_events.hpp"
 #include "mod/steam_tunnel.hpp"
@@ -24,26 +25,9 @@ using Clock = std::chrono::steady_clock;
 using namespace std::chrono_literals;
 
 // --- El juego ----------------------------------------------------------------------
-struct Model {
-  uint8_t unknown[0x72];
-  uint16_t flags;
-};
-constexpr uint16_t kModelHidden = 0x20;
-
-// Un objeto de la ciudad (un hueco de la tabla de actores).
-struct Actor {
-  Model* model;
-  uint16_t flags;
-  uint8_t unknown0[2];
-  uint32_t index;       // Los 20 bits de abajo: su hueco en la tabla.
-  uint16_t generation;  // Cambia cada vez que el hueco se vuelve a usar.
-  uint8_t unknown1[0x90 - 0x12];
-  uint32_t netId;
-};
-static_assert(offsetof(Actor, index) == 0x0C && offsetof(Actor, generation) == 0x10 && offsetof(Actor, netId) == 0x90);
-constexpr uint16_t kActorOn = 1;
-constexpr uint16_t kActorBusy = 0x1400;  // Lo están encendiendo, apagando o borrando.
-constexpr uint32_t kNoNetId = 0xFFFFFFFF;
+namespace actors = game::actors;
+using actors::Actor;
+using actors::Model;
 
 // Un paso de un guion. En +0x48 están sus datos (a qué objetos afecta).
 struct ScriptStep {
@@ -66,10 +50,6 @@ constexpr uintptr_t kStreetTurnOffReturnRva = 0x7B6C6D;
 
 constexpr uintptr_t kShowModelRva = 0x1815CC0;
 constexpr uintptr_t kHideModelRva = 0x1815C50;
-constexpr uintptr_t kActorFromRefRva = 0x17EE710;
-constexpr uintptr_t kFileIdRva = 0x17F0990;
-constexpr uintptr_t kFindByFileIdRva = 0x12568B0;
-constexpr uintptr_t kFileIdTableRva = 0x42790D8;
 constexpr uintptr_t kIsMineRva = 0x17F0D80;
 constexpr uintptr_t kStepActorRva = 0x17DFFC0;      // (datos, salida, nombre) -> ¿hay?
 constexpr uintptr_t kStepActorListRva = 0x17E0040;  // (datos, salida, nombre) -> cuántos
@@ -110,6 +90,7 @@ constexpr auto kGoneSettles = 1500ms;  // Lo que tarda el juego en borrar un obj
 constexpr auto kGuestInterval = 200ms;
 constexpr auto kAskInterval = 4s;
 constexpr auto kReportInterval = 10s;
+constexpr auto kSharedReportInterval = 30s;
 constexpr int kMaxFixes = 12;  // Si algo del juego insiste en cambiarlo, lo dejamos.
 
 // --- Estado ------------------------------------------------------------------------
@@ -161,35 +142,17 @@ Fn GameFunction(uintptr_t rva) {
   return reinterpret_cast<Fn>(g_base + rva);
 }
 
-uint32_t RefOf(const Actor* a) { return ((a->generation & 0x7FFU) << 20) | (a->index & 0xFFFFF); }
-uint64_t FileIdOf(Actor* a) { return GameFunction<uint64_t (*)(Actor*)>(kFileIdRva)(a); }
-bool IsOn(const Actor* a) { return a->flags & kActorOn; }
-bool IsShown(const Actor* a) { return !(a->model->flags & kModelHidden); }
-bool GameSharesIt(const Actor* a) { return a->netId != kNoNetId; }
+uint64_t FileIdOf(Actor* a) { return actors::FileIdOf(g_base, a); }
+Actor* FindByRef(uint32_t ref) { return actors::FindByRef(g_base, ref); }
+Actor* FindByFileId(uint64_t fileId) { return actors::FindByFileId(g_base, fileId); }
 bool IsCityLoaded() { return *reinterpret_cast<const int32_t*>(g_base + kLoaderStepRva) == kCityLoaded; }
 
 bool IsChaosSquad() { return GameFunction<int (*)()>(kGetGameTypeRva)() == kGameTypeChaosSquad; }
-
-Actor* FindByRef(uint32_t ref) {
-  return ref ? GameFunction<Actor* (*)(const uint32_t*)>(kActorFromRefRva)(&ref) : nullptr;
-}
-
-Actor* FindByFileId(uint64_t fileId) {
-  Actor** found =
-      GameFunction<Actor** (*)(uintptr_t, uint64_t)>(kFindByFileIdRva)(g_base + kFileIdTableRva, fileId);
-  return found ? *found : nullptr;
-}
 
 // El objeto, si sigue siendo el mismo (el hueco se pudo reutilizar para otro).
 Actor* FindSame(uint32_t ref, uint64_t fileId) {
   Actor* a = FindByRef(ref);
   return a && FileIdOf(a) == fileId ? a : nullptr;
-}
-
-// Los objetos creados durante la partida no vienen en los archivos de la ciudad.
-bool ComesFromFiles(uint64_t fileId) {
-  const auto kind = fileId >> 48;
-  return kind != 0 && kind != 0xF;
 }
 
 // --- Anfitrión: apuntar lo que cambian los guiones ----------------------------------
@@ -198,7 +161,7 @@ void Note(Actor* a, uint8_t what, bool street = false) {
     return;
   }
   const uint64_t fileId = FileIdOf(a);
-  if (!ComesFromFiles(fileId)) {
+  if (!actors::ComesFromFiles(fileId)) {
     return;
   }
   std::lock_guard lock(g_hostMutex);
@@ -207,11 +170,11 @@ void Note(Actor* a, uint8_t what, bool street = false) {
   }
   const auto [it, isNew] = g_hostObjects.try_emplace(fileId);
   HostObject& o = it->second;
-  o.ref = RefOf(a);
+  o.ref = actors::RefOf(a);
   o.known |= what;
   o.unsent |= what;
-  o.on = IsOn(a);
-  o.shown = IsShown(a);
+  o.on = actors::IsOn(a);
+  o.shown = actors::IsShown(a);
   o.street = street && (isNew || o.street);
   o.changedAt = Clock::now();
 }
@@ -253,7 +216,7 @@ void DeleteStepDetour(ScriptStep* step, uint32_t message, uint32_t from) {
         GameFunction<int (*)(void*, uint32_t**, uint32_t)>(kStepActorListRva)(step->data, &refs, kDeleteTargetsName);
     for (int i = 0; refs && i < count; ++i) {
       Actor* a = FindByRef(refs[i]);
-      if (a && !GameSharesIt(a)) {  // Los compartidos ya desaparecen solos en todas las PCs.
+      if (a && !actors::IsShared(a)) {  // Los compartidos ya desaparecen solos en todas las PCs.
         Note(a, kGone);
       }
     }
@@ -284,14 +247,14 @@ uint8_t Refresh(uint64_t fileId, HostObject& o, bool everything, bool checkReloa
     return kForget;  // La próxima vez se reparte de nuevo.
   }
   if (!a && checkReloads && (a = FindByFileId(fileId)) != nullptr) {
-    o.ref = RefOf(a);
+    o.ref = actors::RefOf(a);
   }
-  if (a && a->model && !(a->flags & kActorBusy)) {
-    if (o.on != IsOn(a)) {
+  if (a && a->model && !(a->flags & actors::kBusy)) {
+    if (o.on != actors::IsOn(a)) {
       o.on = !o.on;
       o.unsent |= kKnowOn;
     }
-    if (IsOn(a) && o.shown != IsShown(a)) {
+    if (actors::IsOn(a) && o.shown != actors::IsShown(a)) {
       o.shown = !o.shown;
       o.unsent |= kKnowShown;
     }
@@ -394,10 +357,10 @@ void Match(uint64_t fileId, GuestObject& o) {
   Actor* a = FindSame(o.ref, fileId);
   if (!a) {
     a = FindByFileId(fileId);
-    o.ref = a ? RefOf(a) : 0;
+    o.ref = a ? actors::RefOf(a) : 0;
     o.fixes = 0;
   }
-  if (!a || !a->model || (a->flags & kActorBusy) || o.fixes >= kMaxFixes) {
+  if (!a || !a->model || (a->flags & actors::kBusy) || o.fixes >= kMaxFixes) {
     return;
   }
   const auto fixed = [&o] {
@@ -405,25 +368,25 @@ void Match(uint64_t fileId, GuestObject& o) {
     ++g_changed;
   };
   if (o.want.what & kGone) {
-    if (!GameSharesIt(a)) {
-      uint32_t ref = RefOf(a);
+    if (!actors::IsShared(a)) {
+      uint32_t ref = actors::RefOf(a);
       GameFunction<void (*)(int, uint64_t, uint32_t*, int, void*, int)>(kSendToActorsRva)(
           1, *reinterpret_cast<const uint64_t*>(g_base + kDeleteMessageRva), &ref, 1, nullptr, 0);
       fixed();
     }
     return;
   }
-  if (GameSharesIt(a) && GameFunction<bool (*)(Actor*)>(kIsMineRva)(a)) {
+  if (actors::IsShared(a) && GameFunction<bool (*)(Actor*)>(kIsMineRva)(a)) {
     return;  // Es mío: aquí mando yo.
   }
   const bool on = o.want.on != 0;
-  if ((o.want.what & kKnowOn) && on != IsOn(a)) {
+  if ((o.want.what & kKnowOn) && on != actors::IsOn(a)) {
     (on ? g_turnOn : g_turnOff)(a);
     fixed();
     return;
   }
   const bool shown = o.want.shown != 0;
-  if (IsOn(a) && (o.want.what & kKnowShown) && shown != IsShown(a)) {
+  if (actors::IsOn(a) && (o.want.what & kKnowShown) && shown != actors::IsShown(a)) {
     GameFunction<void (*)(Model*)>(shown ? kShowModelRva : kHideModelRva)(a->model);
     fixed();
   }
@@ -456,6 +419,24 @@ void GuestFrame(Clock::time_point now) {
   }
 }
 
+// Para saber por qué desaparecen personas en el invitado: cuántas cosas creadas durante
+// la partida (personas, enemigos, premios) hay en esta PC.
+void ReportShared(Clock::time_point now) {
+  static Clock::time_point nextReport{};
+  if (now < nextReport || !IsCityLoaded() || game::session::PlayingAlone(g_base)) {
+    return;
+  }
+  nextReport = now + kSharedReportInterval;
+  int visible = 0;
+  int hidden = 0;
+  actors::ForEach(g_base, [&](Actor& a) {
+    if (a.model && actors::IsShared(&a) && !actors::ComesFromFiles(FileIdOf(&a))) {
+      ++(actors::IsOn(&a) && actors::IsShown(&a) ? visible : hidden);
+    }
+  });
+  log::Info("[Ciudad] Creados durante la partida: {} a la vista y {} ocultos", visible, hidden);
+}
+
 // --- Los dos ------------------------------------------------------------------------
 void ForgetEverything() {
   {
@@ -484,6 +465,7 @@ void OnFrame() {
   const bool leftCity = g_cityWasLoaded && !loaded;
   g_cityWasLoaded = loaded;
   const auto now = Clock::now();
+  ReportShared(now);
   if (guest) {
     GuestFrame(now);
     return;
