@@ -1,20 +1,18 @@
 #pragma once
 
-// Cuida el aspecto del jugador (cuerpo, cabeza y ropa) en Chaos Squad.
+// Hace que tu personaje aparezca siempre con su propio cuerpo.
 //
-// Al crear al personaje, el juego puede ponerle primero un aspecto de fábrica y
-// después el de la partida guardada, sin quitar el anterior: quedan mezclados.
-// Cuando el personaje ya está listo, le pedimos al juego que quite todo y lo
-// vista otra vez solo con lo que lleva equipado. Son los mismos pasos que el
-// juego ya hace con los jugadores que entran por la red.
-//
-// También apunta en el log cada cambio de aspecto, para saber quién lo pidió.
+// La partida guardada recuerda cuál de los 4 cuerpos elegiste. Al entrar en una
+// partida en red, el juego se lo pide al anfitrión; si esa petición no llega a
+// tiempo, el anfitrión elige un cuerpo AL AZAR. Tu cabeza y tu ropa acababan
+// puestas sobre un cuerpo que no es el tuyo, y se veía una mezcla de los dos.
+// Justo antes de crear al personaje, corregimos el cuerpo si no es el guardado.
 
 #include <cstdint>
 
 namespace so::hero_look {
 
-void Init(uintptr_t exeBase);  // Llamar antes de frame_events::Tick.
-void Tick();                   // Instala los desvíos cuando el código está listo.
+void Init(uintptr_t exeBase);
+void Tick();  // Instala el desvío cuando el código está listo.
 
 }  // namespace so::hero_look

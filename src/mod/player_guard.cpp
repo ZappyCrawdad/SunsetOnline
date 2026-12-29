@@ -79,6 +79,23 @@ Vec3 PositionOf(const Matrix& matrix) { return {matrix[12], matrix[13], matrix[1
 
 float Distance(const Vec3& a, const Vec3& b) { return std::hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); }
 
+// El personaje del primer jugador (el de esta PC), o nullptr si aún no existe.
+void* FindLocalActor() {
+  PlayerIterator it{};
+  GameFunction<void* (*)(void*, PlayerIterator*)>(kPlayersBeginRva)(reinterpret_cast<void*>(g_exeBase + kPlayerListRva), &it);
+  if (!GameFunction<bool (*)(PlayerIterator*)>(kPlayersIsValidRva)(&it)) {
+    return nullptr;
+  }
+  void* player = GameFunction<void* (*)(uint32_t*)>(kResolveHandleRva)(&it.handle);
+  if (!player) {
+    return nullptr;
+  }
+  uint32_t id = 0;
+  GameFunction<uint32_t* (*)(void*, uint32_t*)>(kPlayerActorIdRva)(player, &id);
+  return id != 0 ? GameFunction<void* (*)(void*, uint32_t)>(kFindActorRva)(reinterpret_cast<void*>(g_exeBase + kActorTableRva), id)
+                 : nullptr;
+}
+
 // Lleva al jugador a su punto de aparición. false si aún no se puede.
 bool WarpToSpawn(void* actor) {
   void* processor = game::FindComponent(g_exeBase, actor, kWarpProcessorTypeRva);
@@ -125,22 +142,6 @@ void Rescue(void* actor, const Vec3& from) {
 
 void Init(uintptr_t exeBase) { g_exeBase = exeBase; }
 
-void* LocalActor() {
-  PlayerIterator it{};
-  GameFunction<void* (*)(void*, PlayerIterator*)>(kPlayersBeginRva)(reinterpret_cast<void*>(g_exeBase + kPlayerListRva), &it);
-  if (!GameFunction<bool (*)(PlayerIterator*)>(kPlayersIsValidRva)(&it)) {
-    return nullptr;
-  }
-  void* player = GameFunction<void* (*)(uint32_t*)>(kResolveHandleRva)(&it.handle);
-  if (!player) {
-    return nullptr;
-  }
-  uint32_t id = 0;
-  GameFunction<uint32_t* (*)(void*, uint32_t*)>(kPlayerActorIdRva)(player, &id);
-  return id != 0 ? GameFunction<void* (*)(void*, uint32_t)>(kFindActorRva)(reinterpret_cast<void*>(g_exeBase + kActorTableRva), id)
-                 : nullptr;
-}
-
 void OnSpawn(const Matrix& where) {
   g_spawn = where;
   g_hasSpawn = true;
@@ -170,7 +171,7 @@ void Update(float dt) {
   if (!chaos_session::Active() || !g_hasSpawn) {
     return;
   }
-  void* actor = LocalActor();
+  void* actor = FindLocalActor();
   if (!actor) {
     return;
   }

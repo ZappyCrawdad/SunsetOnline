@@ -27,10 +27,6 @@ extern void (*g_originalWarp)(void*, const Matrix*, bool, void*, uint32_t);
 
 void Init(uintptr_t exeBase);
 
-// El personaje del primer jugador (el de esta PC), o nullptr si aún no existe.
-// Llamar solo desde el hilo del juego.
-void* LocalActor();
-
 // El juego acaba de elegir dónde aparece el jugador.
 void OnSpawn(const Matrix& where);
 

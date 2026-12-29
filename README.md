@@ -2,7 +2,7 @@
 
 Mod para intentar devolver el multijugador (Chaos Squad) a Sunset Overdrive en Steam PC.
 
-**Versión 0.89.0: multijugador LAN funcionando entre dos PCs, y Chaos Squad jugable en una PC** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
+**Versión 0.90.0: multijugador LAN funcionando entre dos PCs, y Chaos Squad jugable en una PC** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
 (`SunsetOnline.log`), el mod puede usar las funciones de LAN del juego según `lan_role` en el
 `.ini`. En `commandline.txt` hacen falta `-lan` y `-cryptography none` en **todas** las PCs
 (el cifrado de fábrica usaba una clave del servicio en línea, que ya no existe):
@@ -166,9 +166,9 @@ esperaban un estado del menú que solo llega después de elegir "Continuar"; la 
 última y empezaba una desde cero. La 0.88 actualiza la lista antes y, si la lectura falla, se queda en el menú.
 Salir de Pelotón Caos desde las opciones de la pausa también regresa a la campaña.
 
-**Aspecto del personaje en Pelotón Caos (0.89, falta probarlo):** al entrar, el personaje se mezclaba con el masculino.
-`hero_look.cpp` espera a que esté listo y le pide al juego que lo vista de nuevo solo con lo equipado. La causa exacta
-no está confirmada, así que también apunta cada cambio de aspecto en el log (`[Aspecto]`).
+**Aspecto del personaje (0.90, falta probarlo):** a veces el personaje aparecía mezclado con otro. La partida guarda cuál de los
+4 cuerpos usas, pero en red el juego puede elegir uno al azar, y tu ropa quedaba sobre un cuerpo ajeno. `hero_look.cpp` pone el
+guardado justo antes de crear al personaje. (La 0.89 lo volvía a vestir; eso no lo arreglaba y se quitó.)
 La 0.89 evita además un cierre en el menú principal al listar una partida guardada incompleta.
 
 **Misiones de Pelotón Caos entre dos PCs:** en la primera prueba por internet, la estructura de "Derribar las torretas"
