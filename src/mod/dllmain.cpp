@@ -21,6 +21,7 @@
 #include "mod/code_gate.hpp"
 #include "mod/game_fixes.hpp"
 #include "mod/guest_exit.hpp"
+#include "mod/city_sync.hpp"
 #include "mod/guest_world.hpp"
 #include "mod/hero_look.hpp"
 #include "mod/message_queues.hpp"
@@ -267,6 +268,7 @@ DWORD WINAPI ModMain(LPVOID self) {
   so::challenge_loading::Init(exe->base);
   so::cinematic_sync::Init(exe->base);
   so::cinematic_watch::Init(exe->base);
+  so::city_sync::Init(exe->base);
   so::fast_travel::Init(*exe);
   so::guest_exit::Init(exe->base);
   so::guest_world::Init(*exe);
@@ -342,6 +344,7 @@ DWORD WINAPI ModMain(LPVOID self) {
       so::challenge_loading::Tick();
       so::cinematic_sync::Tick();
       so::cinematic_watch::Tick();
+      so::city_sync::Tick();
       so::frame_events::Tick();
       so::fast_travel::Tick();
       so::guest_exit::Tick();

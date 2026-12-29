@@ -1,6 +1,6 @@
 # Pendientes
 
-Actualizado con la versión 0.96.3.
+Actualizado con la versión 0.96.4.
 
 ## Por programar
 
@@ -11,6 +11,8 @@ Actualizado con la versión 0.96.3.
 ### Multijugador
 - [ ] Pantallas que salen en la PC 1 y no en la PC 2.
 - [ ] Vista aérea que se queda en el invitado al cancelar un desafío: confirmar si sigue pasando y arreglarla.
+- [ ] Objetos de la ciudad que un guion mueve o anima (puertas): el invitado aún no los ve igual.
+- [ ] La posición del anfitrión y los objetos de la ciudad solo viajan por Steam, no en red local.
 - [ ] Más de 2 jugadores: nunca se ha intentado.
 - [ ] Misiones de los DLC en grupo.
 - [ ] Posible cierre del invitado si el anfitrión tiene más de 64 misiones completadas (Reborn lo arregló).
@@ -40,5 +42,6 @@ Actualizado con la versión 0.96.3.
 - [ ] La PC 2 como anfitrión, elegido en el menú (0.96).
 
 ### Con un amigo por internet
-- [ ] Entrar a la partida cuando el anfitrión ya se alejó de donde empezó (0.96.3).
+- [ ] Entrar a la partida cuando el anfitrión ya se alejó de donde empezó (0.96.4; en la 0.96.3 la parte de la posición no se instalaba).
+- [ ] El invitado ya no ve objetos de más, como la decoración de la Defensa Nocturna (0.96.4).
 - [ ] Repetir la partida por invitación de Steam con la versión actual.

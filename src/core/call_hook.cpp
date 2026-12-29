@@ -13,6 +13,7 @@ namespace {
 
 constexpr uint8_t kCallOpcode = 0xE8;
 constexpr size_t kCallSize = 5;
+constexpr uintptr_t kCacheLine = 64;
 constexpr uintptr_t kMaxDistance = 0x7FFF0000;  // Un "call" llega a unos 2 GB.
 
 // Reserva una página a menos de 2 GB de `origin`, buscando hacia abajo.
@@ -79,8 +80,9 @@ CallHookResult RedirectCall(uintptr_t callSite, uintptr_t expectedTarget, const 
   if (!opcode || !distance || *opcode != kCallOpcode || next + static_cast<intptr_t>(*distance) != expectedTarget) {
     return CallHookResult::NotReady;
   }
-  if (field % sizeof(LONG) != 0) {
-    return CallHookResult::Failed;  // Solo así el cambio es atómico (de una sola vez).
+  // El procesador cambia los 4 bytes de una sola vez si están en la misma línea de caché.
+  if (field / kCacheLine != (field + sizeof(LONG) - 1) / kCacheLine) {
+    return CallHookResult::Failed;
   }
 
   void* bridge = CreateBridge(callSite, replacement);

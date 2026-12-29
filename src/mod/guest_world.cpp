@@ -199,6 +199,14 @@ void CopyHostParts() {
   if (!host || parts.empty()) {
     return;
   }
+  bool anyOn = false;
+  for (size_t i = 0; i < parts.size(); ++i) {
+    anyOn = anyOn || host->Has(static_cast<int>(i));
+  }
+  if (!anyOn) {
+    log::Warn("[Unirse] El anfitrión aún no me dijo qué partes de la ciudad usa; dejo las mías");
+    return;
+  }
   int off = 0;
   for (size_t i = 0; i < parts.size(); ++i) {
     const bool on = host->Has(static_cast<int>(i));

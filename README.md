@@ -2,7 +2,7 @@
 
 Mod para intentar devolver el multijugador (Chaos Squad) a Sunset Overdrive en Steam PC.
 
-**Versión 0.96.3: multijugador LAN funcionando entre dos PCs, y Chaos Squad jugable en una PC** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
+**Versión 0.96.4: multijugador LAN funcionando entre dos PCs, y Chaos Squad jugable en una PC** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
 (`SunsetOnline.log`), el mod puede usar las funciones de LAN del juego según `lan_role` en el
 `.ini`. En `commandline.txt` hacen falta `-lan` y `-cryptography none` en **todas** las PCs
 (el cifrado de fábrica usaba una clave del servicio en línea, que ya no existe):
@@ -66,10 +66,17 @@ el paso que la crea.
 ### Entrar cuando el anfitrión ya avanzó
 
 El invitado carga las partes de la ciudad que rodean el último punto de control, pero solo llegan las que el anfitrión tiene
-cargadas alrededor de su personaje. Si el anfitrión se había alejado, la carga podía no terminar nunca. Desde la 0.96.3
+cargadas alrededor de su personaje. Si el anfitrión se había alejado, la carga podía no terminar nunca. Desde la 0.96.4
 (`guest_world.cpp`) el anfitrión manda su posición por la sala de Steam y el invitado carga la ciudad alrededor de él. Si algo
 sigue sin llegar, vuelve a pedirlo y, al final, entra sin esa parte. En red local no viaja la posición: solo queda lo segundo.
 La causa y la solución se conocen gracias a Sunset Overdrive Reborn. Falta probarlo.
+
+### Los objetos de la ciudad
+
+Los guiones que ponen o quitan cosas en la ciudad (por ejemplo, la decoración de la Defensa Nocturna) solo se ejecutan en la
+PC del anfitrión. Desde la 0.96.4 (`city_sync.cpp`) el anfitrión manda la lista de lo que cambiaron y el invitado deja sus
+objetos igual. Las dos PCs necesitan la 0.96.4 y solo funciona por la sala de Steam, no en red local. Todavía no viajan los
+objetos que un guion mueve o anima (puertas, por ejemplo). La idea viene de Sunset Overdrive Reborn. Falta probarlo.
 
 ### Tus partidas guardadas
 
