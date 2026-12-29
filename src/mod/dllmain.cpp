@@ -22,6 +22,7 @@
 #include "mod/hero_look.hpp"
 #include "mod/message_queues.hpp"
 #include "mod/save_keeper.hpp"
+#include "mod/session_saver.hpp"
 #include "mod/hang_watcher.hpp"
 #include "mod/lan_experiment.hpp"
 #include "mod/lan_host.hpp"
@@ -257,6 +258,7 @@ DWORD WINAPI ModMain(LPVOID self) {
   so::hero_look::Init(exe->base);
   so::message_queues::Init(exe->base);
   so::save_keeper::Init(*exe, dir);
+  so::session_saver::Init(*exe);
 
   // Arreglos de errores del juego en red: siempre activos, solo tocan código conocido.
   so::GameFixes fixes(*exe);

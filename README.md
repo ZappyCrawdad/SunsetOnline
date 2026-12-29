@@ -2,7 +2,7 @@
 
 Mod para intentar devolver el multijugador (Chaos Squad) a Sunset Overdrive en Steam PC.
 
-**Versión 0.93.0: multijugador LAN funcionando entre dos PCs, y Chaos Squad jugable en una PC** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
+**Versión 0.94.0: multijugador LAN funcionando entre dos PCs, y Chaos Squad jugable en una PC** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
 (`SunsetOnline.log`), el mod puede usar las funciones de LAN del juego según `lan_role` en el
 `.ini`. En `commandline.txt` hacen falta `-lan` y `-cryptography none` en **todas** las PCs
 (el cifrado de fábrica usaba una clave del servicio en línea, que ya no existe):
@@ -179,6 +179,10 @@ Por eso, borrar tu única partida desde el menú del juego no tiene efecto.
 **Cierre al guardar (0.93, falta probarlo):** al guardar, el juego vuelve a listar la carpeta de partidas y toma cada archivo por una
 partida. Steam deja ahí `steam_autocloud.vdf`: salía como partida "corrompida" y podía cerrar el juego. Ahora ese archivo no aparece en
 la lista y, si hubiera otro que no es una partida, el juego se lo salta (arreglo 15 de `game_fixes.cpp`).
+
+**Lo que ganas y gastas jugando con otros (0.94, falta probarlo):** el dinero, la munición, la ropa, las armas y los mapas son de tu personaje y
+se guardan en tu PC, también cuando eres invitado. El juego ya guarda al terminar misiones y al salir de la partida; `session_saver.cpp`
+pide además un guardado cada 3 minutos de invitado o en Pelotón Caos. La idea viene de Sunset Overdrive Reborn.
 
 **Reglas de Scavenger Scramble (leídas del guion original):** 5 rondas. Cada una pide una parte de los puntos repartidos por el
 mapa: 60, 65, 75, 80 y 85 %. La primera dura 90 s y cada una de las siguientes el tiempo que sobró más 30 s. Al llegar a los puntos la ronda
