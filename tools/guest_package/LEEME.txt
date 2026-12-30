@@ -37,10 +37,10 @@ INSTALAR
 UNIRTE A LA PARTIDA
 -------------------
 1. El anfitrión abre el juego, entra a su partida y te invita desde Steam.
-2. Abre tu juego normalmente desde Steam. En el menú principal debe decir
-   "En grupo: invitado"; si no, elige esa opción para cambiarla.
-3. Acepta la invitación.
-4. Entra con "Continuar". Unos segundos después el juego vuelve un momento al
+2. Abre tu juego normalmente desde Steam y quédate en el menú principal.
+3. Acepta la invitación. "En grupo" cambia solo a "invitado". Si el anfitrión
+   está en la sala de Pelotón Caos, a ti también se te abre: espera ahí.
+4. Si juega la campaña, entra con "Continuar". Unos segundos después el juego vuelve un momento al
    menú y se une solo a la partida del anfitrión.
 Si Windows pregunta por el firewall, permite solo redes privadas.
 

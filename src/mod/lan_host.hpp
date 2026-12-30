@@ -23,7 +23,7 @@ namespace so {
 bool JoinFoundRoomFromGameplay();
 
 // El jugador cambió de papel en el menú principal: vuelve a crear la partida del
-// menú (de red o local) con el papel nuevo. Llamar desde el hilo del juego.
+// menú (de red o local) con el papel nuevo. Desde cualquier hilo.
 void RehostFromMenu();
 
 class LanHost {

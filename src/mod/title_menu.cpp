@@ -19,7 +19,6 @@
 #include <chrono>
 #include <optional>
 #include <string>
-#include <utility>
 #include <vector>
 
 namespace so::title_menu {
@@ -60,7 +59,7 @@ uintptr_t g_exeBase = 0;
 bool g_commandHooked = false;
 bool g_registered = false;
 game::scaleform::ProcessCommandFn g_originalProcessCommand = nullptr;
-void* g_menuToRefresh = nullptr;  // Solo en el hilo del juego.
+LanRole g_shownRole = LanRole::Off;  // El que dice la lista ahora. Solo en el hilo del juego.
 std::optional<Clock::time_point> g_waitingSince;  // Desde cuándo el menú espera al jugador.
 
 std::string LobbyText(bool spanish) { return spanish ? "SALA DE PELOTÓN CAOS" : "CHAOS SQUAD LOBBY"; }
@@ -83,16 +82,6 @@ std::vector<Option> OptionsToAdd() {
   return options;
 }
 
-// Vuelve a armar la lista para que se lean los textos nuevos. Esperamos al siguiente
-// fotograma porque el menú todavía está atendiendo la tecla que nos llamó.
-void RefreshList() {
-  if (void* menu = std::exchange(g_menuToRefresh, nullptr)) {
-    const Value withoutIntro = Value::FromBool(false);
-    reinterpret_cast<game::scaleform::CallScreenFn>(g_exeBase + game::scaleform::kCallScreenRva)(
-        menu, "UpdatePlayAsData", &withoutIntro, 1, nullptr, 0.0F, 0, nullptr);
-  }
-}
-
 // Lo mismo que hace el menú al elegir "Continuar": empezar y cerrarse.
 void Continue(void* menu) {
   g_originalProcessCommand(menu, kStartCampaign, nullptr, 0);
@@ -105,6 +94,20 @@ void* TitleMenu() { return reinterpret_cast<void*>(g_exeBase + kTitleMenuRva); }
 bool WaitingForPlayer() {
   return game::lobby::IsWaiting(reinterpret_cast<void*>(g_exeBase + game::lobby::kRva)) &&
          *reinterpret_cast<const int*>(static_cast<const uint8_t*>(TitleMenu()) + kScreenStateOffset) == kScreenActive;
+}
+
+// Cuando cambia el papel, vuelve a armar la lista para que se lea el texto nuevo.
+void RefreshList() {
+  if (!WaitingForPlayer() || chaos_lobby::IsOpen() || g_shownRole == lan_role::Current()) {
+    return;
+  }
+  const bool firstTime = g_shownRole == LanRole::Off;  // El menú ya se armó con este papel.
+  g_shownRole = lan_role::Current();
+  if (!firstTime) {
+    const Value withoutIntro = Value::FromBool(false);
+    reinterpret_cast<game::scaleform::CallScreenFn>(g_exeBase + game::scaleform::kCallScreenRva)(
+        TitleMenu(), "UpdatePlayAsData", &withoutIntro, 1, nullptr, 0.0F, 0, nullptr);
+  }
 }
 
 void PlayFromLobby() {
@@ -132,10 +135,8 @@ void OpenLobbyForInvite() {
     return;
   }
   steam_lobby::TakeInvite();
-  if (!chaos_lobby::IsOpen()) {
-    log::Info("[Menú] Aceptaste una invitación; abro la sala de Pelotón Caos");
-    chaos_lobby::Open(true);
-  }
+  log::Info("[Menú] Aceptaste una invitación; abro la sala de Pelotón Caos");
+  chaos_lobby::Open(&PlayFromLobby, true);
 }
 
 bool IsPlayerChoice(uint32_t command) {
@@ -149,13 +150,12 @@ void ProcessCommandDetour(void* menu, uint32_t command, const Value* args, uint3
   }
   if (command == kOpenLobby) {
     steam_lobby::TakeInvite();
-    chaos_lobby::Open(false);
+    chaos_lobby::Open(&PlayFromLobby);
     return;
   }
   if (command == kSwitchRole) {
     lan_role::Switch();
     RehostFromMenu();
-    g_menuToRefresh = menu;
     return;
   }
   if (command == kStartCampaign || command == kLoadSave) {
@@ -174,7 +174,7 @@ void Init(uintptr_t exeBase) {
   menu_texts::Register(std::string(kRoleOption.textKey), &RoleText);
   frame_events::Subscribe(&RefreshList);
   frame_events::Subscribe(&OpenLobbyForInvite);
-  chaos_lobby::Init(exeBase, &PlayFromLobby);
+  chaos_lobby::Init(exeBase);
 }
 
 void Tick() {

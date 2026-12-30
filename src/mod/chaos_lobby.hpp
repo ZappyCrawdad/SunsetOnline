@@ -10,20 +10,22 @@
 //   * "Buscar": empieza la partida en el distrito marcado, con esta PC como dice su papel.
 //   * "Invitar": abre la ventana de invitar amigos de Steam.
 //
-// En un invitado, mientras el anfitrión está en su sala, el líder es el anfitrión: la pantalla
-// no deja buscar y la partida empieza sola cuando él ya está jugando.
+// El líder (la estrella) es el dueño de la sala de Steam. Un invitado no puede buscar mientras
+// el anfitrión está en su sala; la partida empieza sola cuando él ya está jugando.
+//
+// Como en Xbox, se abre desde el menú principal y desde la pestaña "Pelotón Caos" de la pausa.
 
 #include <cstdint>
 
 namespace so::chaos_lobby {
 
-// start: empieza la partida. Se llama en el hilo del juego, con la sala ya cerrada.
-void Init(uintptr_t exeBase, void (*start)());
+void Init(uintptr_t exeBase);
 void Tick();
 
 bool Ready();   // ¿Está preparada para abrirse?
-// En el hilo del juego. followHost: entrar con el anfitrión, aunque ya esté jugando.
-void Open(bool followHost);
+// En el hilo del juego. start: empieza la partida; se llama con la sala ya cerrada.
+// followHost: entrar con el anfitrión, aunque ya esté jugando.
+void Open(void (*start)(), bool followHost = false);
 bool IsOpen();  // También mientras se abre o se cierra.
 
 }  // namespace so::chaos_lobby

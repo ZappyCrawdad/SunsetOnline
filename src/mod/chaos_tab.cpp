@@ -5,15 +5,17 @@
 #include "game/pause_menu_patch.hpp"
 #include "game/riot_menu_patch.hpp"
 #include "game/scaleform.hpp"
-#include "game/session.hpp"
 #include "mod/chaos_background.hpp"
+#include "mod/chaos_lobby.hpp"
 #include "mod/chaos_session.hpp"
 #include "mod/menu_files.hpp"
 #include "mod/mode_switch.hpp"
+#include "mod/steam_lobby.hpp"
 
 namespace so::chaos_tab {
 namespace {
 
+using chaos_session::Mode;
 using game::scaleform::CommandHash;
 using game::scaleform::ProcessCommandFn;
 using game::scaleform::Value;
@@ -23,7 +25,10 @@ using game::scaleform::Value;
 // mover a un trampolín, porque leen una dirección relativa.
 constexpr uintptr_t kCommandSlotRva = 0x24B61B0 + 0x30;
 constexpr uintptr_t kProcessCommandRva = 0x50F140;
-constexpr uint32_t kPlaySelected = CommandHash("campaign_selected");
+constexpr uint32_t kPlayChaosSquad = CommandHash("mp_selected");
+constexpr uint32_t kReturnToCampaign = CommandHash("campaign_selected");
+static_assert(kPlayChaosSquad == 0x36460ECA && kReturnToCampaign == 0x9C92DDAD);  // Comprobado en Sunset.exe.
+constexpr size_t kCloseSlot = 10;  // Cierra el menú de pausa.
 
 // "Salir al menú principal" es un comando de la pantalla de opciones de la pausa.
 constexpr uintptr_t kOptionsScreenRva = 0x3C1A460;
@@ -45,15 +50,25 @@ void ExitToMainMenu() {
                                                                      kOptionPressed, &option, 1);
 }
 
-void ProcessCommandDetour(void* screen, uint32_t command, const Value* args, uint32_t count) {
-  if (command != kPlaySelected) {
-    g_originalProcessCommand(screen, command, args, count);
-    return;
+void PlayFromLobby() {
+  if (steam_lobby::HostChaosStage() == steam_lobby::HostStage::Playing) {
+    return;  // El anfitrión ya juega: la sala pidió unirse a él, y eso funciona desde la partida.
   }
-  // El invitado no empezó la partida él: por eso miramos también a qué se está jugando.
-  const bool toCampaign = chaos_session::Active() || game::session::IsChaosSquad(g_exeBase);
-  log::Info("[Pestaña] El jugador pidió cambiar a {}", toCampaign ? "la campaña" : "Pelotón Caos");
-  mode_switch::Begin(toCampaign ? chaos_session::Mode::Campaign : chaos_session::Mode::ChaosSquad, &ExitToMainMenu);
+  mode_switch::Begin(Mode::ChaosSquad, &ExitToMainMenu);
+}
+
+void ProcessCommandDetour(void* screen, uint32_t command, const Value* args, uint32_t count) {
+  if (command == kReturnToCampaign) {
+    log::Info("[Pestaña] El jugador pidió cambiar a la campaña");
+    mode_switch::Begin(Mode::Campaign, &ExitToMainMenu);
+  } else if (command == kPlayChaosSquad && chaos_lobby::Ready()) {
+    // Lo mismo que hacía en Xbox: cerrar la pausa y abrir la sala.
+    log::Info("[Pestaña] El jugador abrió la sala de Pelotón Caos");
+    (*static_cast<void (***)(void*)>(screen))[kCloseSlot](screen);
+    chaos_lobby::Open(&PlayFromLobby);
+  } else {
+    g_originalProcessCommand(screen, command, args, count);
+  }
 }
 
 // Devuelve true cuando ya no hay que volver a intentarlo.
@@ -106,6 +121,7 @@ void Tick() {
   g_registered = true;
   // Esto les sirve también a los invitados, que tienen chaos_squad = 0.
   menu_files::Register({"riotobjectivecompletemenu", "Esc cierra la tabla de puntuación", &game::riot_menu_patch::CloseWithEscape});
+  menu_files::Register({"riotsquadmenu", "teclas de la sala de Pelotón Caos", &game::riot_menu_patch::UseLobbyKeys});
   if (g_commandsReady && chaos_session::Enabled()) {
     menu_files::Register({"multiplayer", "pantalla de Pelotón Caos adaptada a PC", &PatchScreen});
     menu_files::Register({"pauseshell", "pestaña \"Pelotón Caos\" agregada a la pausa", &game::pause_menu_patch::AddChaosSquadTab});

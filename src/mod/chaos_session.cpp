@@ -16,7 +16,6 @@ void Init(bool enabled) { g_enabled = enabled; }
 bool Enabled() { return g_enabled; }
 
 void Request() { g_requested = true; }
-bool Requested() { return g_requested; }
 void CancelRequest() { g_requested = false; }
 bool TakeRequest() { return g_requested.exchange(false); }
 
@@ -25,6 +24,7 @@ bool Active() { return g_active; }
 
 void RequestSwitch(Mode mode) { g_switch = mode; }
 bool SwitchPending() { return g_switch != Mode::None; }
+bool Starting() { return g_requested || g_switch == Mode::ChaosSquad; }
 Mode TakeSwitch() { return g_switch.exchange(Mode::None); }
 
 }  // namespace so::chaos_session

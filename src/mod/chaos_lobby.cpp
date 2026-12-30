@@ -3,7 +3,10 @@
 #include "core/call_hook.hpp"
 #include "core/log.hpp"
 #include "core/memory.hpp"
+#include "game/game_info.hpp"
+#include "game/net_info.hpp"
 #include "game/scaleform.hpp"
+#include "game/session.hpp"
 #include "game/steam.hpp"
 #include "mod/chaos_squad.hpp"
 #include "mod/frame_events.hpp"
@@ -15,6 +18,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstring>
+#include <functional>
 #include <random>
 #include <string>
 
@@ -100,7 +104,10 @@ struct Party {
   int local = 0;
 };
 
-// --- Dos llamadas de kRefresh que cambiamos -------------------------------------
+// --- Las llamadas que cambiamos ---------------------------------------------------
+// "¿Es el líder?": decide si se puede buscar. La hacen kUpdate y kRefresh.
+constexpr uintptr_t kIsLeaderRva = 0x18F4330;
+constexpr std::array<uintptr_t, 2> kIsLeaderCallsRva{0x4E4BFA, 0x4E5469};
 constexpr uintptr_t kSendOptionsCallRva = 0x4E57E5;
 constexpr size_t kOfflineArgument = 2;  // "No estás conectado a Xbox Live": avisa y cierra la sala.
 constexpr uint32_t kSendOptionsArguments = 5;
@@ -111,6 +118,7 @@ constexpr auto kCloseTimeout = 3s;
 
 uintptr_t g_base = 0;
 void (*g_start)() = nullptr;
+std::array<bool, kIsLeaderCallsRva.size()> g_leaderPatched{};
 bool g_dlcPatched = false;
 bool g_optionsPatched = false;
 bool g_ready = false;
@@ -120,7 +128,7 @@ std::array<void*, kFunctionCount + 1> g_functions{};  // La primera casilla es l
 Party g_party;
 bool g_startWhenClosed = false;
 bool g_allDistricts = false;
-bool g_followHost = false;  // Invitado: el anfitrión manda y empezamos cuando él empiece.
+bool g_followHost = false;  // Invitado: empezar en cuanto el anfitrión esté jugando.
 Clock::time_point g_startDeadline{};
 
 template <class T>
@@ -165,7 +173,7 @@ void AddMember(const std::string& name, uint64_t id, bool local, bool leader) {
   const std::string shown = name.empty() ? "?" : name;  // Sin nombre, la pantalla no lo enseña.
   std::memcpy(member.name, shown.data(), std::min(shown.size(), sizeof(member.name) - 1));
   member.id = {kSteamIdType, id};
-  member.flags = leader ? kLeader : 0;  // Solo el líder puede empezar.
+  member.flags = leader ? kLeader : 0;
   if (local) {
     g_party.local = g_party.count;
   }
@@ -177,9 +185,10 @@ void AddMember(const std::string& name, uint64_t id, bool local, bool leader) {
 void FillParty() {
   g_party.functions = PartyFunctions();
   g_party.count = 0;
-  AddMember(steam::PersonaName(), steam::MyId(), true, !g_followHost);
+  const bool guest = steam_lobby::InHostsLobby();
+  AddMember(steam::PersonaName(), steam::MyId(), true, !guest);
   for (const auto& other : steam_lobby::OtherMembers()) {
-    AddMember(other.name, other.id, false, g_followHost && other.owner);
+    AddMember(other.name, other.id, false, guest && other.owner);
   }
 }
 
@@ -253,7 +262,11 @@ void CommandDetour(void* screen, uint32_t command, const Value* args, uint32_t c
     return;
   }
   if (command == kLeaveParty) {
-    log::Info("[Sala] No hay un grupo de Xbox del que salir");
+    log::Info("[Sala] El jugador deja el grupo");
+    if (game::session::IsGuest(g_base)) {
+      reinterpret_cast<void (*)()>(g_base + game::net::kGameNetLeaveRva)();  // También deja su partida.
+    }
+    steam_lobby::LeaveGroup();
     return;
   }
   const PartyInPlace party;
@@ -267,6 +280,11 @@ void CommandDetour(void* screen, uint32_t command, const Value* args, uint32_t c
   if (isToggle) {
     SaveDistrict();
   }
+}
+
+// Un invitado solo puede buscar si el anfitrión ya está jugando: entonces "buscar" es unirse.
+bool CanSearch(void*) {
+  return !steam_lobby::InHostsLobby() || steam_lobby::HostChaosStage() == steam_lobby::HostStage::Playing;
 }
 
 // En los DLC no hay misiones de Pelotón Caos que el mod pueda empezar.
@@ -306,7 +324,7 @@ bool Redirect(uintptr_t call, uintptr_t target, const void* replacement) {
 // Invitado: la sala sigue los pasos del anfitrión.
 void FollowHost() {
   using steam_lobby::HostStage;
-  if (ScreenState() != kActive || g_startWhenClosed) {
+  if (ScreenState() != kActive || g_startWhenClosed || game::session::IsGuest(g_base)) {
     return;
   }
   const HostStage stage = steam_lobby::HostChaosStage();
@@ -320,6 +338,10 @@ void FollowHost() {
 
 // La partida empieza cuando la sala terminó de cerrarse, para no dejar dos menús a medias.
 void OnFrame() {
+  if (ScreenState() == kActive && game::IsCurrentMode({g_base}, game::GameMode::Loading)) {
+    log::Info("[Sala] Empieza una carga; cierro la sala");
+    CallSlot(kCloseSlot);
+  }
   FollowHost();
   if (!g_startWhenClosed || (IsOpen() && Clock::now() < g_startDeadline)) {
     return;
@@ -333,9 +355,8 @@ void OnFrame() {
 
 }  // namespace
 
-void Init(uintptr_t exeBase, void (*start)()) {
+void Init(uintptr_t exeBase) {
   g_base = exeBase;
-  g_start = start;
   frame_events::Subscribe(&OnFrame);
 }
 
@@ -346,7 +367,11 @@ void Tick() {
   g_dlcPatched = g_dlcPatched || Redirect(kDlcCallRva, kDlcOwnedRva, reinterpret_cast<const void*>(&NoDlcDistricts));
   g_optionsPatched = g_optionsPatched || Redirect(kSendOptionsCallRva, game::scaleform::kCallScreenRva,
                                                   reinterpret_cast<const void*>(&SendOptionsDetour));
-  if (g_dlcPatched && g_optionsPatched && ReplaceFunctions()) {
+  for (size_t i = 0; i < kIsLeaderCallsRva.size(); ++i) {
+    g_leaderPatched[i] =
+        g_leaderPatched[i] || Redirect(kIsLeaderCallsRva[i], kIsLeaderRva, reinterpret_cast<const void*>(&CanSearch));
+  }
+  if (g_dlcPatched && g_optionsPatched && std::ranges::all_of(g_leaderPatched, std::identity{}) && ReplaceFunctions()) {
     g_ready = true;
     log::Info("[Sala] Sala original de Pelotón Caos lista");
   }
@@ -354,8 +379,12 @@ void Tick() {
 
 bool Ready() { return g_ready; }
 
-void Open(bool followHost) {
+void Open(void (*start)(), bool followHost) {
+  g_start = start;
   g_followHost = followHost;
+  if (IsOpen()) {
+    return;
+  }
   Screen()[0x198] = 0;  // 1 = se abre desde una partida de Pelotón Caos y pregunta si quieres salir.
   CallSlot(kOpenSlot);
 }

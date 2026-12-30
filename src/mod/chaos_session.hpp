@@ -11,7 +11,7 @@ bool Enabled();
 
 // El jugador empezó Pelotón Caos desde su sala / eligió otra opción del menú principal.
 void Request();
-bool Requested();
+bool Starting();  // Está pedido, o se está cambiando a él desde la pausa, y aún no empieza.
 void CancelRequest();
 // Devuelve si estaba pedido y lo borra: cada petición vale para una partida.
 bool TakeRequest();

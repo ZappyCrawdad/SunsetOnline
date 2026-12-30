@@ -52,7 +52,8 @@ El `.zip` trae las instrucciones completas en `LEEME.txt` y los códigos SHA-256
 
 ## Jugar en grupo
 
-En el menú principal, la opción **En grupo** dice si tu PC es **anfitrión** (crea la partida) o **invitado** (se une). Púlsala para cambiarla.
+En el menú principal, la opción **En grupo** dice si tu PC es **anfitrión** (crea la partida) o **invitado** (se une). Púlsala para cambiarla. Con las invitaciones de
+Steam cambia sola: quien invita es el anfitrión y quien acepta es el invitado.
 
 **Por internet**
 
@@ -71,6 +72,7 @@ En los dos casos, el juego del invitado vuelve un momento al menú antes de unir
 - **Entrar:** abre **Sala de Pelotón Caos** en el menú principal, o usa la pestaña **Pelotón Caos** del menú de pausa.
 - **La sala:** es la original del juego. El anfitrión marca un distrito, invita a sus amigos y empieza con el botón de buscar partida.
 - **Invitados:** al aceptar la invitación en el menú principal, la sala se abre sola. Entras a la partida cuando el anfitrión empieza.
+- **Teclas de la sala:** WASD o flechas para moverte, Enter para elegir, X para invitar, L para dejar el grupo y Esc para cerrar.
 - **Salir:** usa la misma pestaña de la pausa, o la última opción de **Opciones**. Vuelves a tu campaña.
 
 Hace falta tener una partida guardada de la campaña.

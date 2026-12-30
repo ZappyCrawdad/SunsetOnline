@@ -44,7 +44,7 @@ void Switch() {
   const LanRole role = g_role == LanRole::Host ? LanRole::JoinOnKey : LanRole::Host;
   g_role = role;
   SaveLanRole(static_cast<int>(role));
-  log::Info("[LAN] El jugador cambió su papel en el menú: {}", LanRoleName(role));
+  log::Info("[LAN] Esta PC cambia de papel: {}", LanRoleName(role));
 }
 
 }  // namespace lan_role

@@ -2,6 +2,7 @@
 
 #include "core/hook_installer.hpp"
 #include "game/session.hpp"
+#include "mod/chaos_lobby.hpp"
 #include "mod/chaos_session.hpp"
 
 #include <array>
@@ -23,24 +24,27 @@ constexpr std::array<uint8_t, 15> kLocalizeExpected{
 };
 using LocalizeFn = const char* (*)(void* table, const char* key);
 
-enum class When { InCampaign, InChaosSquad };
-
+// Solo en Pelotón Caos.
 struct Replacement {
-  When when;
   std::string_view key;
   const char* spanish;
   const char* english;  // Para cualquier otro idioma.
 };
 constexpr std::array kReplacements{
-    Replacement{When::InChaosSquad, "TITLE_EXIT_TO_MAIN_MENU", "SALIR DE PELOTÓN CAOS", "LEAVE CHAOS SQUAD"},
-    Replacement{When::InChaosSquad, "ALERT_EXIT_TO_MAIN_MENU_TITLE", "SALIR DE PELOTÓN CAOS", "LEAVE CHAOS SQUAD"},
-    Replacement{When::InChaosSquad, "ALERT_EXIT_TO_MAIN_MENU_DESCRIPTION", "¿Quieres salir de esta partida de Pelotón Caos y volver a la campaña?",
+    Replacement{"TITLE_EXIT_TO_MAIN_MENU", "SALIR DE PELOTÓN CAOS", "LEAVE CHAOS SQUAD"},
+    Replacement{"ALERT_EXIT_TO_MAIN_MENU_TITLE", "SALIR DE PELOTÓN CAOS", "LEAVE CHAOS SQUAD"},
+    Replacement{"ALERT_EXIT_TO_MAIN_MENU_DESCRIPTION", "¿Quieres salir de esta partida de Pelotón Caos y volver a la campaña?",
                 "Leave this Chaos Squad match and return to the campaign?"},
-    // El aviso de la pestaña "Pelotón Caos": el juego solo traía el de volver a la campaña.
-    Replacement{When::InCampaign, "CS_RESULTS_RETURNTOCAMPAIGN", "JUGAR PELOTÓN CAOS", "PLAY CHAOS SQUAD"},
-    Replacement{When::InCampaign, "CS_RETURNTOCAMPAIGN_TEXT",
-                "¿Quieres salir de la campaña y empezar una partida de Pelotón Caos?",
-                "Leave the campaign and start a Chaos Squad match?"},
+};
+// La sala de Pelotón Caos solo enseña los botones del control: añadimos la tecla de cada uno.
+struct KeyHint {
+  std::string_view key;
+  const char* suffix;
+};
+constexpr std::array kLobbyKeyHints{
+    KeyHint{"BUTTON_TOGGLE_OPTION", " (Enter)"}, KeyHint{"BUTTON_SEARCH_FOR_GAME", " (Enter)"},
+    KeyHint{"BUTTON_SEND_INVITE", " (X)"},       KeyHint{"BUTTON_LEAVE_PARTY", " (L)"},
+    KeyHint{"BUTTON_CLOSE", " (Esc)"},
 };
 // Con este texto del juego sabemos si está en español.
 constexpr const char* kLanguageProbeKey = "TITLE_EXIT_TO_MAIN_MENU";
@@ -62,9 +66,24 @@ bool GameIsInSpanish(void* table) {
   return text && std::string_view(text).starts_with(kSpanishProbe);
 }
 
+const char* WithKeyHint(void* table, const char* key) {
+  static std::array<std::string, kLobbyKeyHints.size()> texts;  // El juego recibe un puntero.
+  for (size_t i = 0; i < kLobbyKeyHints.size(); ++i) {
+    if (kLobbyKeyHints[i].key == key) {
+      const char* original = g_originalLocalize(table, key);
+      texts[i] = std::string(original ? original : "") + kLobbyKeyHints[i].suffix;
+      return texts[i].c_str();
+    }
+  }
+  return nullptr;
+}
+
 const char* LocalizeDetour(void* table, const char* key) {
   if (key) {
-    const When now = chaos_session::Active() || game::session::IsChaosSquad(g_exeBase) ? When::InChaosSquad : When::InCampaign;
+    if (const char* hint = chaos_lobby::IsOpen() ? WithKeyHint(table, key) : nullptr) {
+      return hint;
+    }
+    const bool inChaos = chaos_session::Active() || game::session::IsChaosSquad(g_exeBase);
     for (OwnText& own : g_ownTexts) {
       if (own.key == key) {
         own.last = own.make(GameIsInSpanish(table));
@@ -72,7 +91,7 @@ const char* LocalizeDetour(void* table, const char* key) {
       }
     }
     for (const Replacement& replacement : kReplacements) {
-      if (replacement.when == now && replacement.key == key) {
+      if (inChaos && replacement.key == key) {
         return GameIsInSpanish(table) ? replacement.spanish : replacement.english;
       }
     }

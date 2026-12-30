@@ -53,14 +53,6 @@ const std::array<Change, 5> kNextHintMoves{{
      {0x89, 0x06, 0x0D, 0x32, 0x00, 0x20, 0x8F, 0xC0, 0x09, 0x60, 0x04}},
 }};
 
-// MultiplayerMenu.ButtonA(): "si ya estamos en Pelotón Caos, pregunta; si no, entra".
-constexpr std::array<uint8_t, 28> kButtonStart{
-    0xD0, 0x30, 0xD0, 0x66, 0xEE, 0x04, 0x96, 0x2A, 0x11, 0x06, 0x00, 0x00, 0x29, 0xD0, 0x66, 0xE6, 0x04, 0x96,
-    0x12, 0x01, 0x00, 0x00, 0x47, 0xD0, 0x66, 0xEF, 0x04, 0x11,
-};
-constexpr std::array<uint8_t, 5> kIfAlreadyInChaos{0xD0, 0x66, 0xEF, 0x04, 0x11};  // if (this.chaosModeInProgress)
-constexpr std::array<uint8_t, 5> kIfTrue{0x26, 0x02, 0x02, 0x02, 0x11};            // if (true)
-
 // MultiplayerMenu.Refresh(instalado, conectado): _chaosAllowed = instalado && conectado.
 constexpr std::array<uint8_t, 14> kAllowedCheck{0xD0, 0xD1, 0x76, 0x2A, 0x12, 0x03, 0x00,
                                                 0x00, 0x29, 0xD2, 0x76, 0x68, 0xE6, 0x04};
@@ -138,13 +130,7 @@ bool AddChaosSquadTab(Bytes& pauseShell) {
 }
 
 bool AdaptChaosSquadScreen(Bytes& chaosScreen) {
-  Bytes patched = chaosScreen;
-  if (!flash::ReplaceInMethod(patched, kButtonStart, kIfAlreadyInChaos, kIfTrue) ||
-      !flash::ReplaceBytes(patched, kAllowedCheck, kAlwaysAllowed)) {
-    return false;
-  }
-  chaosScreen = std::move(patched);
-  return true;
+  return flash::ReplaceBytes(chaosScreen, kAllowedCheck, kAlwaysAllowed);
 }
 
 bool UseBackground(Bytes& chaosScreen, std::string_view texturePath) {

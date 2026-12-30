@@ -10,6 +10,7 @@
 #include <windows.h>
 
 #include <array>
+#include <atomic>
 #include <chrono>
 
 namespace so {
@@ -25,7 +26,7 @@ void* g_gameNet = nullptr;
 void* g_onResult = nullptr;
 int g_hostCalls = 0;  // Cuántas veces quiso hospedar el juego.
 bool g_joinRequested = false;  // El jugador (o JoinLate) pidió unirse desde la partida.
-bool g_rehostRequested = false;  // El jugador cambió de papel en el menú (solo en el hilo del juego).
+std::atomic<bool> g_rehostRequested{false};  // Cambió el papel de esta PC en el menú.
 
 template <class Fn>
 Fn GameFunction(uintptr_t rva) {

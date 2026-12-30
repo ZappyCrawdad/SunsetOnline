@@ -3,6 +3,7 @@
 //   ./patch tab pauseshell.gfx salida.gfx
 //   ./patch screen multiplayer.gfx salida.gfx
 //   ./patch escape riotobjectivecompletemenu.gfx salida.gfx
+//   ./patch lobby riotsquadmenu.gfx salida.gfx
 #include "game/pause_menu_patch.hpp"
 #include "game/riot_menu_patch.hpp"
 
@@ -22,6 +23,9 @@ bool Patch(std::string_view what, so::game::flash::Bytes& bytes) {
     return pause_menu_patch::AdaptChaosSquadScreen(bytes) &&
            pause_menu_patch::UseBackground(bytes, "\\ui\\textures\\loading\\e3\\e3loadbunny.texture");
   }
+  if (what == "lobby") {
+    return riot_menu_patch::UseLobbyKeys(bytes);
+  }
   return what == "escape" && riot_menu_patch::CloseWithEscape(bytes);
 }
 
@@ -29,7 +33,7 @@ bool Patch(std::string_view what, so::game::flash::Bytes& bytes) {
 
 int main(int argc, char** argv) {
   if (argc != 4) {
-    std::cerr << "uso: patch tab|screen|escape entrada.gfx salida.gfx\n";
+    std::cerr << "uso: patch tab|screen|escape|lobby entrada.gfx salida.gfx\n";
     return 2;
   }
   std::ifstream input(argv[2], std::ios::binary);

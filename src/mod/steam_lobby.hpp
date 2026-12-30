@@ -7,6 +7,8 @@
 //   Anfitrión (lan_role = 2): al abrir su partida crea una sala de Steam solo
 //   para amigos. Invita con Ctrl + F10, o desde la lista de amigos de Steam
 //   (Shift + Tab).
+//   En el menú principal el papel cambia solo: quien invita es el anfitrión y quien
+//   acepta una invitación es el invitado.
 //   Invitado (lan_role = 5): al aceptar la invitación (o "Unirse a la partida"
 //   en Steam) entra a la sala y, ya dentro de su mundo, se une al anfitrión.
 //
@@ -36,11 +38,18 @@ std::vector<Member> OtherMembers();
 enum class HostStage { None, Lobby, Playing };
 HostStage HostChaosStage();  // En un invitado. None si no hay sala o el anfitrión hace otra cosa.
 
+// ¿Esta PC es invitada en la sala de otro? Entonces el anfitrión manda.
+bool InHostsLobby();
+
 // ¿Se aceptó una invitación y falta enseñar la sala de Pelotón Caos? TakeInvite lo borra.
 bool InviteWaiting();
 bool TakeInvite();
 
-// Abre la ventana de invitar amigos. Si no hay sala (por ejemplo, en un invitado), solo lo apunta.
+// Abre la ventana de invitar amigos. Si no hay sala, esta PC pasa a ser anfitriona y la crea
+// (solo en el menú principal: en una partida ya empezada solo lo apunta).
 void OpenInvite();
+
+// Deja la sala. El anfitrión empieza otra vacía; el invitado, en el menú, pasa a ser anfitrión.
+void LeaveGroup();
 
 }  // namespace so::steam_lobby
