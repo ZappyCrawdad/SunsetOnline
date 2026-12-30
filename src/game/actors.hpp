@@ -7,8 +7,12 @@
 //   * Número de archivo: el que trae en los archivos de la ciudad. Igual en todas las PCs.
 //   * Número de red: el que reparte el anfitrión a lo que comparte con los demás.
 
+#include "core/memory.hpp"
+
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <string>
 
 namespace so::game::actors {
 
@@ -43,12 +47,22 @@ inline constexpr uintptr_t kFileIdTableRva = 0x42790D8;
 inline constexpr uintptr_t kSlotsRva = 0x4278FD0;
 inline constexpr uintptr_t kSlotCountRva = 0x4278FEC;
 
+inline constexpr uintptr_t kAllyBotTypeRva = 0x3D58F20;  // El componente de los aliados que acompañan o defienden.
+
 inline bool IsOn(const Actor* a) { return a->flags & kOn; }
 inline bool IsShown(const Actor* a) { return !(a->model->flags & kModelHidden); }
 inline bool IsShared(const Actor* a) { return a->netId != kNoNetId; }
 
 // El modelo empieza con su matriz de 4x4; la última fila es la posición (x, y, z).
 inline const float* PositionOf(const Actor* a) { return reinterpret_cast<const float*>(a->model) + 12; }
+
+// El nombre que trae el actor, o "sin nombre".
+inline std::string NameOf(const Actor* a) {
+  constexpr size_t kNameOffset = 0x98;
+  char name[64]{};
+  const auto text = memory::SafeRead<uintptr_t>(reinterpret_cast<uintptr_t>(a) + kNameOffset).value_or(0);
+  return text && memory::SafeCopy(text, name, sizeof(name) - 1) && name[0] ? name : "sin nombre";
+}
 
 inline uint32_t RefOf(const Actor* a) { return ((a->generation & 0x7FFU) << 20) | (a->index & 0xFFFFF); }
 
@@ -73,20 +87,45 @@ inline Actor* FindByFileId(uintptr_t exeBase, uint64_t fileId) {
   return found ? *found : nullptr;
 }
 
-// Llama a fn(actor) con cada actor que existe ahora. Recorre toda la tabla: no usar en cada fotograma.
+// Llama a fn(actor) con los actores que existen ahora en los huecos [first, last). Devuelve cuántos huecos hay.
 template <class Fn>
-void ForEach(uintptr_t exeBase, Fn fn) {
+uint32_t ForEachIn(uintptr_t exeBase, uint32_t first, uint32_t last, Fn fn) {
   auto* slots = *reinterpret_cast<Actor**>(exeBase + kSlotsRva);
   const uint32_t count = *reinterpret_cast<const uint32_t*>(exeBase + kSlotCountRva);
   if (!slots || count > 0x100000) {
-    return;
+    return 0;
   }
-  for (uint32_t i = 0; i < count; ++i) {
+  for (uint32_t i = first; i < std::min(last, count); ++i) {
     Actor& a = slots[i];
     if ((a.generation & 0x7FF) != 0 && !(a.flags & kFree) && (a.index & 0xFFFFF) == i) {
       fn(a);
     }
   }
+  return count;
 }
+
+// Con todos. Recorre la tabla entera: no usar en cada fotograma.
+template <class Fn>
+void ForEach(uintptr_t exeBase, Fn fn) {
+  ForEachIn(exeBase, 0, UINT32_MAX, fn);
+}
+
+// Recorre la tabla poco a poco, un trozo por fotograma, para que el juego no dé tirones.
+class SlowScan {
+ public:
+  // Devuelve true cuando termina una vuelta completa.
+  template <class Fn>
+  bool Step(uintptr_t exeBase, Fn fn) {
+    const uint32_t last = next_ + kSlotsPerStep;
+    const uint32_t count = ForEachIn(exeBase, next_, last, fn);
+    next_ = last < count ? last : 0;
+    return next_ == 0;
+  }
+  void Restart() { next_ = 0; }
+
+ private:
+  static constexpr uint32_t kSlotsPerStep = 2000;
+  uint32_t next_ = 0;
+};
 
 }  // namespace so::game::actors

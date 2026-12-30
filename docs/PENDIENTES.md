@@ -1,6 +1,6 @@
 # Pendientes
 
-Actualizado con la versión 0.97.4.
+Actualizado con la versión 0.97.5.
 
 ## Por programar
 
@@ -41,9 +41,11 @@ Actualizado con la versión 0.97.4.
 - [ ] Jugar un rato largo como invitado sin que el juego se cierre (lista de objetos, 0.96.2). Si el registro dice `[Objetos]`, buscar qué escribe sobre los huecos libres.
 - [x] Viaje rápido por separado (0.95).
 - [ ] Una ronda completa de Chaos Squad: Defensa Nocturna, premio final, votación y que la segunda ronda empiece (0.96).
-- [ ] "Escort the Scouts" (distrito 2): que los exploradores no desaparezcan (0.96.8, `zone_keeper.cpp`). El arreglo actúa en el
+- [ ] "Escort the Scouts" (distrito 2): que los exploradores no desaparezcan (0.97.5, `zone_keeper.cpp`; antes no los detectaba). El arreglo actúa en el
   **anfitrión**: esa PC debe tener la versión nueva. Prueba: que el anfitrión se adelante bastante a la escolta. La causa salió de leer
   el código, falta confirmarla jugando; si pasa otra vez, el registro del anfitrión lo cuenta en las líneas `[Aliados]`.
+- [ ] Exploradores sin cuerpo (visto en "Defend the Garage", distrito 2, 29 dic): sin causa todavía. Repetir esa misión con la 0.97.5 en las
+  dos PCs, anotar en cuál se ven mal y comparar las líneas `[Ropa]` de los dos registros. En esta misión no caminan: defienden el garaje.
 - [ ] Morir en Chaos Squad con los dos dentro (0.97.2): si muere uno, la misión sigue; si mueren los dos a la vez, fracasa (es la
   regla original). Morir mientras el otro aún carga ya no la hace fracasar.
 - [ ] Morir lejos del inicio de la misión ya no reinicia el mundo (0.97.2). Si pasa, el registro del anfitrión lo dice:

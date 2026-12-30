@@ -3,7 +3,6 @@
 #include "core/call_hook.hpp"
 #include "core/hook_installer.hpp"
 #include "core/log.hpp"
-#include "core/memory.hpp"
 #include "game/actors.hpp"
 #include "game/component.hpp"
 #include "game/players.hpp"
@@ -62,20 +61,11 @@ static_assert(sizeof(CityZone) == 0x68);
 constexpr uint8_t kZoneUsable = 3;  // Los dos bits puestos: esta versión de la ciudad la usa.
 constexpr uint8_t kZoneLoaded = 5;
 
-constexpr uintptr_t kAllyBotTypeRva = 0x3D58F20;
-
 // OpenUnitSwitch: pasa a un personaje de una zona a otra mientras camina. No lo hace en la
 // frontera, sino ya bien dentro de la nueva y si está cargada: hasta entonces, si la vieja
 // se descarga, el personaje se borra con ella. Por eso hay que cuidar las dos.
 constexpr uintptr_t kZoneSwitchTypeRva = 0x42032C0;
 constexpr size_t kSwitchZoneOffset = 0x48;
-
-// Los actores creados durante la partida: una lista corta con su hueco en la tabla.
-constexpr uintptr_t kCreatedListRva = 0x4278FF0;
-constexpr uintptr_t kCreatedCountRva = 0x4278FF8;
-
-constexpr size_t kActorNameOffset = 0x98;
-constexpr size_t kActorNameSize = 64;
 
 constexpr int kMaxZones = 1024;
 constexpr int kMaxAllyZones = 4;
@@ -135,6 +125,8 @@ std::vector<guest_world::Position> g_players;
 
 // Solo en el hilo del juego.
 std::vector<Ally> g_allies;
+actors::SlowScan g_scan;
+bool g_lookForAllies = false;
 std::pair<int, int> g_lastExtra{};
 Clock::time_point g_nextFind{};
 
@@ -233,12 +225,6 @@ void SharePlayers(std::vector<guest_world::Position> players) {
   g_players = std::move(players);
 }
 
-std::string NameOf(const Actor* a) {
-  char name[kActorNameSize]{};
-  const auto text = *reinterpret_cast<const uintptr_t*>(reinterpret_cast<const uint8_t*>(a) + kActorNameOffset);
-  return text && memory::SafeCopy(text, name, sizeof(name) - 1) && name[0] ? name : "sin nombre";
-}
-
 CityZone* ZoneByIndex(int zone) {
   const auto map = Global<uintptr_t>(kLoaderRva + kZoneMapOffset);
   if (!map || zone < 0 || zone >= std::min(*reinterpret_cast<const int*>(map + kMapZoneCountOffset), kMaxZones)) {
@@ -284,28 +270,17 @@ std::string Describe(const Ally& ally) {
 }
 
 void FindNewAllies() {
-  auto* slots = Global<Actor*>(actors::kSlotsRva);
-  const auto* created = Global<const uint32_t*>(kCreatedListRva);
-  const auto slotCount = Global<uint32_t>(actors::kSlotCountRva);
-  const auto count = Global<uint32_t>(kCreatedCountRva);
-  if (!slots || !created || count > slotCount) {
-    return;
-  }
-  for (uint32_t i = 0; i < count; ++i) {
-    if (created[i] >= slotCount) {
-      continue;
-    }
-    Actor& a = slots[created[i]];
-    if (!a.model || (a.flags & actors::kBusy) || !game::FindComponent(g_base, &a, kAllyBotTypeRva)) {
-      continue;
+  g_scan.Step(g_base, [](Actor& a) {
+    if (!a.model || (a.flags & actors::kBusy) || !game::FindComponent(g_base, &a, actors::kAllyBotTypeRva)) {
+      return;
     }
     const uint32_t ref = actors::RefOf(&a);
     if (std::ranges::none_of(g_allies, [ref](const Ally& ally) { return ally.ref == ref; })) {
-      Ally& ally = g_allies.emplace_back(Ally{ref, NameOf(&a), {}, -1, -1});
+      Ally& ally = g_allies.emplace_back(Ally{ref, actors::NameOf(&a), {}, -1, -1});
       Update(ally, &a);
       log::Info("[Aliados] Cuido la zona de {}", Describe(ally));
     }
-  }
+  });
 }
 
 void FollowAllies() {
@@ -375,6 +350,11 @@ void ReportExtraZones() {
 }
 
 void OnFrame() {
+  // Hay que mirar toda la tabla: los aliados que ya vienen puestos en la misión (como los
+  // exploradores) no están en la lista de lo creado durante la partida.
+  if (g_lookForAllies && IsHostInCity()) {
+    FindNewAllies();
+  }
   const auto now = Clock::now();
   if (now < g_nextFind) {
     return;
@@ -383,12 +363,13 @@ void OnFrame() {
   const bool hosting = IsHostInCity();
   SharePlayers(hosting && !game::session::PlayingAlone(g_base) ? FindPlayers() : std::vector<guest_world::Position>{});
   int respawnZone = -1;
-  if (hosting && game::session::IsChaosSquad(g_base)) {
+  g_lookForAllies = hosting && game::session::IsChaosSquad(g_base);
+  if (g_lookForAllies) {
     respawnZone = RespawnZone();
     FollowAllies();
-    FindNewAllies();
   } else {
     g_allies.clear();
+    g_scan.Restart();
   }
   ShareZones(respawnZone);
   ReportExtraZones();

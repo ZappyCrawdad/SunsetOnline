@@ -2,7 +2,6 @@
 
 #include "core/hook_installer.hpp"
 #include "core/log.hpp"
-#include "core/memory.hpp"
 #include "game/actors.hpp"
 #include "game/session.hpp"
 #include "mod/frame_events.hpp"
@@ -62,9 +61,6 @@ using CreateFn = void (*)(void* system, uint8_t* record, int step, const uint8_t
 constexpr size_t kRecordNumberOffset = 0x114;
 constexpr size_t kRecordTurnOffset = 0x11D;
 
-constexpr size_t kActorNameOffset = 0x98;
-constexpr size_t kActorNameSize = 64;
-
 constexpr uint32_t kNumberMask = 0x3FFFFF;  // El hueco (14 bits) y cuántas veces se ha usado (8 bits).
 constexpr auto kReportInterval = 10s;
 constexpr auto kMissingAfter = 2s;     // Menos que esto es normal: el aviso y el borrado se cruzan.
@@ -104,15 +100,6 @@ std::unordered_map<uint32_t, std::string> g_story;  // Lo último que pasó aqu�
 Counts g_counts;
 int g_logs = 0;
 Clock::time_point g_nextReport{};
-
-std::string NameOf(const Actor* a) {
-  char name[kActorNameSize]{};
-  const auto text = memory::SafeRead<uintptr_t>(reinterpret_cast<uintptr_t>(a) + kActorNameOffset).value_or(0);
-  if (text == 0 || !memory::SafeCopy(text, name, sizeof(name) - 1) || name[0] == '\0') {
-    return "sin nombre";
-  }
-  return name;
-}
 
 float Distance(const float* a, const float* b) { return std::hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); }
 
@@ -156,7 +143,7 @@ void NoteRemoval(const Actor* a, uintptr_t returnRva) {
   const std::string reason = byHost   ? "lo pidió el anfitrión"
                              : byZone ? "esta PC descargó su zona de la ciudad"
                                       : std::format("desde +0x{:X}", returnRva);
-  const auto text = std::format("{} en ({:.0f}, {:.0f}, {:.0f}), a {} de mí y a {} del anfitrión: {}", NameOf(a), place[0],
+  const auto text = std::format("{} en ({:.0f}, {:.0f}, {:.0f}), a {} de mí y a {} del anfitrión: {}", actors::NameOf(a), place[0],
                                 place[1], place[2], DistanceText(place, me),
                                 DistanceText(place, guest_world::HostPosition()), reason);
   Remember(a->netId, "se quitó " + text);

@@ -24,6 +24,7 @@
 #include "mod/guest_exit.hpp"
 #include "mod/city_sync.hpp"
 #include "mod/people_watch.hpp"
+#include "mod/wardrobe_watch.hpp"
 #include "mod/guest_world.hpp"
 #include "mod/hero_look.hpp"
 #include "mod/leave_watch.hpp"
@@ -280,6 +281,7 @@ DWORD WINAPI ModMain(LPVOID self) {
   so::leave_watch::Init(exe->base);
   so::message_queues::Init(exe->base);
   so::people_watch::Init(exe->base);
+  so::wardrobe_watch::Init(exe->base);
   so::save_keeper::Init(*exe, dir);
   so::session_saver::Init(*exe);
 

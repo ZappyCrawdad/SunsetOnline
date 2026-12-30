@@ -2,7 +2,7 @@
 
 Mod para intentar devolver el multijugador (Chaos Squad) a Sunset Overdrive en Steam PC.
 
-**Versión 0.97.4: multijugador LAN funcionando entre dos PCs, y Chaos Squad jugable en una PC** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
+**Versión 0.97.5: multijugador LAN funcionando entre dos PCs, y Chaos Squad jugable en una PC** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
 (`SunsetOnline.log`), el mod puede usar las funciones de LAN del juego según `lan_role` en el
 `.ini`. En `commandline.txt` hacen falta `-lan` y `-cryptography none` en **todas** las PCs
 (el cifrado de fábrica usaba una clave del servicio en línea, que ya no existe):
@@ -158,7 +158,12 @@ cargada. El registro del invitado dice por qué falta cada uno, en las líneas `
 
 **Aliados que desaparecen en Chaos Squad:** el juego original usaba servidores con la ciudad entera cargada. Un anfitrión normal solo
 carga las zonas que lo rodean, y al descargar una se borra a quien esté en ella, como la escolta de "Escort the Scouts". El anfitrión
-mantiene cargadas también las zonas donde están los aliados, hasta 4 (0.96.8, `zone_keeper.cpp`, líneas `[Aliados]`).
+mantiene cargadas también las zonas donde están los aliados, hasta 4 (`zone_keeper.cpp`, líneas `[Aliados]`). Hasta la 0.97.4 no
+encontraba a los exploradores, porque ya vienen puestos en la misión y solo buscaba entre lo creado durante la partida; la 0.97.5 los busca
+entre todos los objetos, poco a poco para no dar tirones.
+
+**Aliados sin cuerpo:** la ropa de los exploradores son prendas sueltas que se eligen al azar. A veces solo se ven la cabeza y el arma, y aún
+no se sabe por qué. Las líneas `[Ropa]` del registro dicen qué prendas tiene cada aliado en cada PC (0.97.5, `wardrobe_watch.cpp`).
 
 **Invitado que se adelanta:** un invitado no activa una zona hasta que el anfitrión la tiene cargada. Si se alejaba, veía la ciudad
 borrosa y no podía columpiarse ni deslizarse. El anfitrión carga ahora también las zonas más cercanas a cada
