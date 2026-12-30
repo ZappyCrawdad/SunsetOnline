@@ -92,6 +92,10 @@ Chaos Squad, pero se quitaron el menú y las cabinas que lo hacían en Xbox.
 - **Menús.** `title_menu.cpp` agrega las opciones del menú principal y `chaos_tab.cpp` la pestaña de la pausa. Los menús son archivos de
   Flash: el mod le da al juego una copia modificada en memoria, sin tocar sus archivos. `chaos_squad_fondo.bc7` es una imagen
   opcional para la pestaña, creada con `tools/make_background.py`.
+- **La sala (`chaos_lobby.cpp`).** La pantalla original (`PopupRiotSquadMenuUI`) sigue en el juego, pero en PC nadie la abre y depende del
+  grupo de Xbox. El mod la abre desde el menú principal, le da los jugadores de la sala de Steam y cambia dos botones: el de buscar
+  empieza la partida en el distrito marcado y el de invitar abre la ventana de Steam. La partida es siempre "pública", que aquí
+  significa abierta a tus amigos.
 - **Cambio de modo (`mode_switch.cpp`).** Pasa de la campaña a Chaos Squad, y al revés, detrás de la pantalla de carga.
 - **Misiones (`mission_world.cpp`, `campaign_guard.cpp`).** Los dos modos comparten el archivo de guardado. El mod reinicia las misiones de
   Chaos Squad al empezar una ronda y protege el estado de las de la campaña.

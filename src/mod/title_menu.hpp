@@ -1,7 +1,7 @@
 #pragma once
 
-// Agrega opciones al menú principal: jugar Pelotón Caos, en qué distrito, y si esta
-// PC es anfitrión o invitado. Las dos últimas cambian al pulsarlas y se guardan en el .ini.
+// Agrega opciones al menú principal: jugar Pelotón Caos, abrir su sala (chaos_lobby.hpp), y si
+// esta PC es anfitrión o invitado. Esta última cambia al pulsarla y se guarda en el .ini.
 //
 // El menú es un archivo de Flash (title.gfx). En Xbox traía la de Pelotón Caos;
 // en PC quedó el texto traducido, pero no la opción. Cuando el juego abre el archivo

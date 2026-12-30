@@ -23,7 +23,8 @@ namespace so {
 
 // El distrito de la próxima partida (1 = Area1...). Se elige en el menú principal.
 int District();
-void NextDistrict();  // Pasa al siguiente y lo guarda en el .ini.
+inline constexpr int kDistricts = 4;  // Area5 y Area6 (los DLC) no traen misiones de Chaos Squad.
+void SetDistrict(int district);      // Lo guarda en el .ini.
 
 class ChaosSquad {
  public:

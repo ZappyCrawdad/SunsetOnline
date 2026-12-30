@@ -69,7 +69,8 @@ En los dos casos, el juego del invitado vuelve un momento al menú antes de unir
 ## Jugar Chaos Squad
 
 - **Entrar:** elige **Jugar Pelotón Caos** en el menú principal, o usa la pestaña **Pelotón Caos** del menú de pausa.
-- **Elegir distrito:** usa **Distrito del Caos** en el menú principal.
+- **Elegir distrito e invitar:** abre **Sala de Pelotón Caos** en el menú principal. Es la sala original del juego: marca un distrito,
+  invita a tus amigos y empieza con el botón de buscar partida.
 - **Salir:** usa la misma pestaña de la pausa, o la última opción de **Opciones**. Vuelves a tu campaña.
 
 Hace falta tener una partida guardada de la campaña.

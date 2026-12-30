@@ -39,7 +39,7 @@ memory::Module g_exe{};
 bool g_hosts = false;
 bool g_tunnelReady = false;
 
-uint64_t g_lobby = 0;
+std::atomic<uint64_t> g_lobby{0};  // La pantalla de la sala también pregunta, desde el hilo del juego.
 api::CallHandle g_call = 0;  // Crear o entrar a una sala, mientras no termine.
 bool g_callIsJoin = false;
 std::atomic<uint64_t> g_wantedLobby{0};  // Invitación aceptada que falta atender.
@@ -131,7 +131,7 @@ void FinishCall() {
   }
   g_lobby = result.lobby;
   api::SetLobbyData(g_lobby, "juego", "SunsetOnline");
-  api::SetJoinText(std::format("+connect_lobby {}", g_lobby));
+  api::SetJoinText(std::format("+connect_lobby {}", result.lobby));
   log::Info("[Steam] Sala de Steam creada. Invita a tus amigos con Ctrl + F10 o desde Steam (Shift + Tab)");
 }
 
@@ -173,17 +173,35 @@ void CheckInviteKey() {
   if (!pressed) {
     return;
   }
-  if (g_lobby == 0) {
-    log::Info("[Steam] Ctrl + F10: todavía no hay sala de Steam (se crea al hospedar la partida)");
-    return;
-  }
-  log::Info("[Steam] Ctrl + F10: abro la ventana de invitar amigos");
-  api::OpenInviteDialog(g_lobby);
+  OpenInvite();
 }
 
 }  // namespace
 
 void Init(const memory::Module& exe) { g_exe = exe; }
+
+std::vector<Member> OtherMembers() {
+  std::vector<Member> members;
+  const uint64_t lobby = g_lobby;
+  const uint64_t me = steam::MyId();
+  const int count = lobby != 0 ? api::MemberCount(lobby) : 0;
+  for (int i = 0; i < count; ++i) {
+    if (const uint64_t id = api::MemberAt(lobby, i); id != 0 && id != me) {
+      members.push_back({id, api::FriendName(id)});
+    }
+  }
+  return members;
+}
+
+void OpenInvite() {
+  const uint64_t lobby = g_lobby;
+  if (lobby == 0) {
+    log::Info("[Steam] No puedo invitar: todavía no hay sala de Steam (la crea el anfitrión al hospedar)");
+    return;
+  }
+  log::Info("[Steam] Abro la ventana de invitar amigos");
+  api::OpenInviteDialog(lobby);
+}
 
 void Tick() {
   if (!api::Ready()) {

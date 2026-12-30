@@ -130,7 +130,6 @@ constexpr uint32_t kHashSeed = 0xEDB88320;
 constexpr uintptr_t kAreaOptionNamesRva = 0x41EB200;
 constexpr uintptr_t kAreaOptionCountRva = 0x41EB17C;
 constexpr std::array<const char*, 6> kAreaNames{"Area1", "Area2", "Area3", "Area4", "Area5", "Area6"};
-constexpr int kDistrictsWithMissions = 4;  // Area5 y Area6 no traen misiones de Chaos Squad.
 // La lista de zonas activas de la partida: GetNetGame() y GetActiveAreas(netGame, &cuántas).
 constexpr uintptr_t kGetNetGameRva = 0x12A3230;
 constexpr uintptr_t kGetActiveAreasRva = 0x12A3240;
@@ -611,7 +610,7 @@ void* CheckpointWarpDetour(void* state, void* data, void* unused1, void* unused2
 
 ChaosSquad::ChaosSquad(const memory::Module& exe, bool enabled, int areaIndex) : exe_(exe) {
   g_exeBase = exe.base;
-  g_areaIndex = areaIndex < kDistrictsWithMissions ? areaIndex : 0;
+  g_areaIndex = areaIndex < kDistricts ? areaIndex : 0;
   chaos_session::Init(enabled);
   mission_rescue::Init(exe.base);
   mission_world::Init(exe.base);
@@ -633,8 +632,11 @@ ChaosSquad::ChaosSquad(const memory::Module& exe, bool enabled, int areaIndex) :
 
 int District() { return g_areaIndex + 1; }
 
-void NextDistrict() {
-  g_areaIndex = (g_areaIndex + 1) % kDistrictsWithMissions;
+void SetDistrict(int district) {
+  if (district < 1 || district > kDistricts || district == District()) {
+    return;
+  }
+  g_areaIndex = district - 1;
   SaveChaosArea(g_areaIndex);
   log::Info("[Chaos] Distrito elegido en el menú: {}", kAreaNames[g_areaIndex]);
 }

@@ -4,6 +4,7 @@
 #include "core/log.hpp"
 #include "game/scaleform.hpp"
 #include "game/title_menu_patch.hpp"
+#include "mod/chaos_lobby.hpp"
 #include "mod/chaos_session.hpp"
 #include "mod/chaos_squad.hpp"
 #include "mod/frame_events.hpp"
@@ -39,10 +40,10 @@ constexpr uint32_t kClose = CommandHash("close");
 // --- La opción que agregamos --------------------------------------------------
 using game::title_menu_patch::Option;
 constexpr Option kPlayChaosOption{"LOC_ID_PLAY_CHAOS_SQUAD", "PLAY_CHAOS"};  // Este texto ya es del juego.
-constexpr Option kDistrictOption{"SUNSETONLINE_DISTRICT", "NEXT_DISTRICT"};
+constexpr Option kLobbyOption{"SUNSETONLINE_LOBBY", "OPEN_CHAOS_LOBBY"};
 constexpr Option kRoleOption{"SUNSETONLINE_ROLE", "SWITCH_ROLE"};
 constexpr uint32_t kPlayChaos = CommandHash(kPlayChaosOption.command);
-constexpr uint32_t kNextDistrict = CommandHash(kDistrictOption.command);
+constexpr uint32_t kOpenLobby = CommandHash(kLobbyOption.command);
 constexpr uint32_t kSwitchRole = CommandHash(kRoleOption.command);
 constexpr const char* kFile = "title";
 
@@ -51,10 +52,9 @@ bool g_commandHooked = false;
 bool g_registered = false;
 game::scaleform::ProcessCommandFn g_originalProcessCommand = nullptr;
 void* g_menuToRefresh = nullptr;  // Solo en el hilo del juego.
+void* g_menuUnderLobby = nullptr;  // El menú desde el que se abrió la sala.
 
-std::string DistrictText(bool spanish) {
-  return std::format("{}: {}", spanish ? "DISTRITO DEL CAOS" : "CHAOS DISTRICT", District());
-}
+std::string LobbyText(bool spanish) { return spanish ? "SALA DE PELOTÓN CAOS" : "CHAOS SQUAD LOBBY"; }
 
 std::string RoleText(bool spanish) {
   if (lan_role::Current() == LanRole::Host) {
@@ -67,7 +67,9 @@ std::vector<Option> OptionsToAdd() {
   std::vector<Option> options;
   if (chaos_session::Enabled()) {
     options.push_back(kPlayChaosOption);
-    options.push_back(kDistrictOption);
+    if (chaos_lobby::Ready()) {
+      options.push_back(kLobbyOption);
+    }
   }
   if (lan_role::CanSwitch()) {
     options.push_back(kRoleOption);
@@ -98,19 +100,34 @@ void PlayChaosSquad(void* menu) {
   Continue(menu);
 }
 
+void PlayFromLobby() {
+  if (void* menu = std::exchange(g_menuUnderLobby, nullptr)) {
+    PlayChaosSquad(menu);
+  }
+}
+
+bool IsPlayerChoice(uint32_t command) {
+  return command == kPlayChaos || command == kOpenLobby || command == kSwitchRole || command == kStartCampaign ||
+         command == kLoadSave;
+}
+
 void ProcessCommandDetour(void* menu, uint32_t command, const Value* args, uint32_t count) {
+  if (chaos_lobby::IsOpen() && IsPlayerChoice(command)) {
+    return;  // La sala está encima: esa tecla era para ella.
+  }
   if (command == kPlayChaos) {
     chaos_session::TakeSwitch();  // El jugador se adelantó al cambio automático.
     PlayChaosSquad(menu);
     return;
   }
-  if (command == kNextDistrict || command == kSwitchRole) {
-    if (command == kNextDistrict) {
-      NextDistrict();
-    } else {
-      lan_role::Switch();
-      RehostFromMenu();
-    }
+  if (command == kOpenLobby) {
+    g_menuUnderLobby = menu;
+    chaos_lobby::Open();
+    return;
+  }
+  if (command == kSwitchRole) {
+    lan_role::Switch();
+    RehostFromMenu();
     g_menuToRefresh = menu;
     return;
   }
@@ -125,12 +142,14 @@ void ProcessCommandDetour(void* menu, uint32_t command, const Value* args, uint3
 
 void Init(uintptr_t exeBase) {
   g_exeBase = exeBase;
-  menu_texts::Register(std::string(kDistrictOption.textKey), &DistrictText);
+  menu_texts::Register(std::string(kLobbyOption.textKey), &LobbyText);
   menu_texts::Register(std::string(kRoleOption.textKey), &RoleText);
   frame_events::Subscribe(&RefreshList);
+  chaos_lobby::Init(exeBase, &PlayFromLobby);
 }
 
 void Tick() {
+  chaos_lobby::Tick();
   // Primero los comandos: la opción no debe aparecer si no la podemos atender.
   if (!g_commandHooked) {
     g_commandHooked = hook::Install("Menú", "comandos del menú principal", g_exeBase + kProcessCommandRva,

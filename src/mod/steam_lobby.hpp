@@ -14,9 +14,23 @@
 
 #include "core/memory.hpp"
 
+#include <cstdint>
+#include <string>
+#include <vector>
+
 namespace so::steam_lobby {
 
 void Init(const memory::Module& exe);
 void Tick();  // En el bucle del mod (cada medio segundo).
+
+struct Member {
+  uint64_t id;
+  std::string name;
+};
+// Los demás jugadores de la sala. Vacío si no hay sala.
+std::vector<Member> OtherMembers();
+
+// Abre la ventana de invitar amigos. Si no hay sala (por ejemplo, en un invitado), solo lo apunta.
+void OpenInvite();
 
 }  // namespace so::steam_lobby
