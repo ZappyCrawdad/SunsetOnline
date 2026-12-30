@@ -3,6 +3,7 @@
 #include "core/hook_installer.hpp"
 #include "core/log.hpp"
 #include "mod/campaign_guard.hpp"
+#include "mod/guest_world.hpp"
 #include "mod/chaos_session.hpp"
 #include "core/config.hpp"
 #include "mod/menu_files.hpp"
@@ -17,7 +18,9 @@
 #include "mod/solo_rules.hpp"
 #include "mod/title_menu.hpp"
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <string>
 #include <cstdint>
 
@@ -559,6 +562,19 @@ void RiotUpdateDetour(void* manager, float dt) {
   }
 }
 
+// Un invitado carga la ciudad alrededor del anfitrión. Si el juego lo quería lejos de
+// ahí, no habría suelo y caería para siempre: aparece junto al anfitrión.
+constexpr float kLoadedRadius = 60.0F;  // Metros.
+void MoveToLoadedCity(Matrix& where) {
+  const auto start = guest_world::TakeStart();
+  if (!start || std::hypot((*start)[0] - where[12], (*start)[2] - where[14]) < kLoadedRadius) {
+    return;
+  }
+  log::Info("[Unirse] Ese lugar está lejos de la ciudad cargada; aparezco junto al anfitrión, en ({:.1f}, {:.1f}, {:.1f})",
+            (*start)[0], (*start)[1], (*start)[2]);
+  std::ranges::copy(*start, where.begin() + 12);
+}
+
 // El juego decide dónde aparece un jugador. La primera vez nos aseguramos de que
 // use el punto de inicio; al reaparecer respetamos el que haya guardado la misión.
 void* ChooseSpawnDetour(void* manager, uint64_t* actor, Matrix* where, uint64_t savedActor, void* player) {
@@ -570,6 +586,7 @@ void* ChooseSpawnDetour(void* manager, uint64_t* actor, Matrix* where, uint64_t 
   void* result = g_originalChooseSpawn(manager, actor, where, savedActor, player);
   log::Info("[Chaos] Aparición en ({:.1f}, {:.1f}, {:.1f}) | punto guardado = 0x{:X} | punto de la misión = 0x{:X} | estado {}",
             (*where)[12], (*where)[13], (*where)[14], savedActor, target, state);
+  MoveToLoadedCity(*where);
   player_guard::OnSpawn(*where);
   return result;
 }

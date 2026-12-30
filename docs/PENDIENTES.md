@@ -1,6 +1,6 @@
 # Pendientes
 
-Actualizado con la versión 0.97.1.
+Actualizado con la versión 0.97.2.
 
 ## Por programar
 
@@ -44,6 +44,12 @@ Actualizado con la versión 0.97.1.
 - [ ] "Escort the Scouts" (distrito 2): que los exploradores no desaparezcan (0.96.8, `zone_keeper.cpp`). El arreglo actúa en el
   **anfitrión**: esa PC debe tener la versión nueva. Prueba: que el anfitrión se adelante bastante a la escolta. La causa salió de leer
   el código, falta confirmarla jugando; si pasa otra vez, el registro del anfitrión lo cuenta en las líneas `[Aliados]`.
+- [ ] Morir en Chaos Squad con los dos dentro (0.97.2): si muere uno, la misión sigue; si mueren los dos a la vez, fracasa (es la
+  regla original). Morir mientras el otro aún carga ya no la hace fracasar.
+- [ ] Morir lejos del inicio de la misión ya no reinicia el mundo (0.97.2). Si pasa, el registro del anfitrión lo dice:
+  `[Zonas] El juego no encontró dónde reaparecer`.
+- [ ] El invitado ya no cae bajo el mapa cuando el mundo se vuelve a cargar (0.97.2).
+- [ ] El anfitrión ya no se cierra en Sunset.exe+0x12B9847 (0.97.2, arreglo 17: barreras de visión).
 - [ ] Jugar más de 6 minutos seguidos en Chaos Squad sin que la partida se cierre sola (0.97.1). El juego sacaba al anfitrión por
   inactividad 5 min 10 s después de entrar, aunque se moviera (29 dic, 18:39 y 20:12).
 - [ ] El invitado se adelanta más de 150 m y puede columpiarse y deslizarse por los rieles (0.97.1, `zone_keeper.cpp`). El arreglo

@@ -29,6 +29,9 @@ std::optional<Position> MyPosition();
 // Lo último que dijo el anfitrión, si es reciente (solo llega por Steam, no por LAN).
 std::optional<Position> HostPosition();
 
+// Dónde se cargó la ciudad al entrar a la partida de otro. Se entrega una sola vez por carga.
+std::optional<Position> TakeStart();
+
 void Init(const memory::Module& exe);
 void Tick();
 

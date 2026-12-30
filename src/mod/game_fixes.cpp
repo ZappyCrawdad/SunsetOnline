@@ -428,6 +428,26 @@ std::vector<uint8_t> BuildIdleKickFix(uintptr_t) {
   return {0x90, 0xE9, 0xC6, 0x01, 0x00, 0x00};  // nop; jmp fin
 }
 
+// Fix 17: el juego crea unas barreras que tapan la vista de los enemigos ("LosBlocker").
+// Si ya no hay lugar para otra, usaba la que no se creó (rcx nulo) y el anfitrión se
+// cerraba (Sunset.exe+0x12B9847). La función no devuelve nada: sin barrera, no hacemos nada.
+constexpr uint32_t kLosBlockerRva = 0x12B9840;
+constexpr uint32_t kLosBlockerResumeRva = 0x12B9847;
+constexpr std::array<uint8_t, 7> kLosBlockerExpected{
+    0x48, 0x83, 0xEC, 0x18,  // sub rsp, 0x18
+    0x41, 0x8B, 0x00,        // mov eax, [r8]
+};
+
+std::vector<uint8_t> BuildLosBlockerFix(uintptr_t address) {
+  const uintptr_t base = address - kLosBlockerRva;
+  std::vector<uint8_t> cave{0x48, 0x85, 0xC9,  // test rcx, rcx
+                            0x75, 0x01,        // jnz: existe, seguir normal
+                            0xC3};             // ret
+  cave.insert(cave.end(), kLosBlockerExpected.begin(), kLosBlockerExpected.end());
+  AppendAbsoluteJump(cave, base + kLosBlockerResumeRva);
+  return InstallCave(address, kLosBlockerExpected.size(), cave);
+}
+
 const std::array kFixes{
     Fix{"enviar solo los trozos de misión que caben en el mensaje (+0x124CB4B)", kChunkIndexRva,
         kChunkIndexExpected, &BuildChunkIndexFix},
@@ -461,6 +481,8 @@ const std::array kFixes{
         kFindSectionExpected, &BuildFindSectionFix},
     Fix{"no sacar a nadie de Chaos Squad por inactividad (+0x55A4CE)", kIdleKickRva, kIdleKickExpected,
         &BuildIdleKickFix},
+    Fix{"no usar una barrera de visión que no se pudo crear (+0x12B9847)", kLosBlockerRva, kLosBlockerExpected,
+        &BuildLosBlockerFix},
 };
 
 constexpr int kCryptoCheckTicks = 20;  // Unos 10 s.

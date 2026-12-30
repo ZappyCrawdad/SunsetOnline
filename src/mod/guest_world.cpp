@@ -16,6 +16,7 @@
 #include <mutex>
 #include <optional>
 #include <span>
+#include <utility>
 
 namespace so::guest_world {
 namespace {
@@ -88,6 +89,7 @@ Clock::time_point g_hostPositionAt{};
 
 // Lo demás solo se usa en el hilo del juego.
 Position g_start{};
+bool g_startPending = false;
 Clock::time_point g_nextSend{};
 Clock::time_point g_nextCheck{};
 Clock::time_point g_sameSince{};
@@ -222,6 +224,7 @@ const float* FindStartDetour(void* table, uint32_t key) {
   if (!game::session::IsGuest(g_exe->base)) {
     return original;
   }
+  g_startPending = false;
   CopyHostParts();
   const auto host = HostPosition();
   if (!host) {
@@ -229,6 +232,7 @@ const float* FindStartDetour(void* table, uint32_t key) {
     return original;
   }
   g_start = *host;
+  g_startPending = true;
   log::Info("[Unirse] Cargo la ciudad alrededor del anfitrión: ({:.0f}, {:.0f}, {:.0f}); el juego iba a usar ({:.0f}, {:.0f}, {:.0f})",
             g_start[0], g_start[1], g_start[2], original ? original[0] : 0.0F, original ? original[1] : 0.0F,
             original ? original[2] : 0.0F);
@@ -330,6 +334,10 @@ std::optional<Position> HostPosition() {
     return std::nullopt;
   }
   return g_hostPosition;
+}
+
+std::optional<Position> TakeStart() {
+  return std::exchange(g_startPending, false) ? std::optional(g_start) : std::nullopt;
 }
 
 void Init(const memory::Module& exe) {

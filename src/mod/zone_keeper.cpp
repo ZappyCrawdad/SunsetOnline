@@ -1,10 +1,12 @@
 #include "mod/zone_keeper.hpp"
 
+#include "core/call_hook.hpp"
 #include "core/hook_installer.hpp"
 #include "core/log.hpp"
 #include "core/memory.hpp"
 #include "game/actors.hpp"
 #include "game/component.hpp"
+#include "game/players.hpp"
 #include "game/session.hpp"
 #include "mod/frame_events.hpp"
 #include "mod/guest_world.hpp"
@@ -87,20 +89,21 @@ constexpr size_t WordOf(int zone) { return static_cast<size_t>(kMaxZones - 1 - z
 constexpr uint32_t BitOf(int zone) { return 1U << (zone & 31); }
 using ZoneSet = std::array<std::atomic<uint32_t>, kMaxZones / 32>;
 
-// Los jugadores de la partida, también los de otras PCs, recorridos como lo hace el juego.
-constexpr uintptr_t kPlayersBeginRva = 0x12A8FB0;
-constexpr uintptr_t kPlayersIsValidRva = 0x12A91A0;
-constexpr uintptr_t kPlayersNextRva = 0x12A91C0;
-constexpr uintptr_t kResolveHandleRva = 0x198BF80;
-constexpr uintptr_t kPlayerActorIdRva = 0x12A9D10;
-constexpr uintptr_t kPlayerActorsRva = 0x316BD50;
-constexpr uintptr_t kFindPlayerActorRva = 0x1290530;
-constexpr uintptr_t kActorPositionRva = 0x1CE1C0;
-struct PlayerIterator {
-  void* list;
-  uint32_t handle;
-  int32_t index;
+// Al morir, el juego reaparece en el último punto de control. Si la zona de ese punto no está
+// cargada no lo encuentra, y entonces reinicia el mundo entero: Restart(cargador, punto, bandera).
+constexpr uintptr_t kRestartCallRva = 0x4B4896;  // La llamada que hace al reaparecer.
+constexpr uintptr_t kRestartRva = 0x1260AA0;
+using RestartFn = bool (*)(void* loader, uint32_t checkpoint, uint8_t flag);
+
+struct RespawnPoint {
+  uint32_t region;
+  uint32_t checkpoint;
 };
+constexpr uintptr_t kRespawnPointRva = 0x286590;  // (lista, 0) -> RespawnPoint*
+constexpr uintptr_t kRespawnListRva = 0x39CE520;
+constexpr size_t kCheckpointTableOffset = 0x17400;
+constexpr uintptr_t kFindCheckpointRva = 0x287440;  // (tabla, punto) -> posición, o nullptr.
+
 constexpr int kMaxGuestZones = 16;  // Entre todos los invitados, las más cercanas primero.
 
 struct Ally {
@@ -113,6 +116,7 @@ struct Ally {
 
 uintptr_t g_base = 0;
 bool g_tried = false;
+bool g_restartWatched = false;
 ChooseZonesFn g_chooseZones = nullptr;
 
 // Lo que comparte OnFrame (hilo del juego) con el desvío, que podría correr en otro.
@@ -199,25 +203,11 @@ bool IsChaosSquad() { return GameFunction<int (*)()>(kGetGameTypeRva)() == kGame
 // Dónde está cada jugador que ya tiene personaje. El de esta PC también sale, pero sus zonas ya están pedidas.
 std::vector<guest_world::Position> FindPlayers() {
   std::vector<guest_world::Position> places;
-  PlayerIterator it{};
-  GameFunction<void* (*)(void*, PlayerIterator*)>(kPlayersBeginRva)(
-      reinterpret_cast<void*>(g_base + game::session::kPlayerListRva), &it);
-  for (; GameFunction<bool (*)(PlayerIterator*)>(kPlayersIsValidRva)(&it);
-       GameFunction<void* (*)(PlayerIterator*)>(kPlayersNextRva)(&it)) {
-    void* player = GameFunction<void* (*)(uint32_t*)>(kResolveHandleRva)(&it.handle);
-    if (!player) {
-      continue;
-    }
-    uint32_t id = 0;
-    GameFunction<uint32_t* (*)(void*, uint32_t*)>(kPlayerActorIdRva)(player, &id);
-    void* actor = id != 0 ? GameFunction<void* (*)(void*, uint32_t)>(kFindPlayerActorRva)(
-                                reinterpret_cast<void*>(g_base + kPlayerActorsRva), id)
-                          : nullptr;
-    if (actor) {
-      const float* place = GameFunction<const float* (*)(void*)>(kActorPositionRva)(actor);
+  game::players::ForEach(g_base, [&](uint32_t, const float* place) {
+    if (place) {
       places.push_back({place[0], place[1], place[2]});
     }
-  }
+  });
   return places;
 }
 
@@ -313,7 +303,23 @@ void FollowAllies() {
   });
 }
 
-void ShareZones() {
+// La zona donde reaparecería quien muera ahora, o -1.
+int RespawnZone() {
+  const auto* point = GameFunction<const RespawnPoint* (*)(void*, bool)>(kRespawnPointRva)(
+      reinterpret_cast<void*>(g_base + kRespawnListRva), false);
+  const float* place = point && point->checkpoint
+                           ? GameFunction<const float* (*)(void*, uint32_t)>(kFindCheckpointRva)(
+                                 reinterpret_cast<void*>(g_base + kLoaderRva + kCheckpointTableOffset), point->checkpoint)
+                           : nullptr;
+  return place ? ZoneAt({place[0], place[1], place[2]}) : -1;
+}
+
+bool RestartDetour(void* loader, uint32_t checkpoint, uint8_t flag) {
+  log::Warn("[Zonas] El juego no encontró dónde reaparecer (punto 0x{:X}, zona {}) y reinicia el mundo", checkpoint, RespawnZone());
+  return GameFunction<RestartFn>(kRestartRva)(loader, checkpoint, flag);
+}
+
+void ShareZones(int respawnZone) {
   std::array<uint32_t, kMaxZones / 32> zones{};
   int used = 0;
   const auto add = [&](int zone) {
@@ -323,6 +329,7 @@ void ShareZones() {
     }
   };
   // Por orden de importancia, por si no caben todas.
+  add(respawnZone);
   for (const Ally& ally : g_allies) {
     add(ally.ownerZone);
   }
@@ -345,7 +352,7 @@ void ReportExtraZones() {
   const std::pair extra{g_extraForPlayers.load(std::memory_order_relaxed), g_extraForAllies.load(std::memory_order_relaxed)};
   if (extra != g_lastExtra) {
     g_lastExtra = extra;
-    log::Info("[Zonas] Mantengo cargadas de más: {} por los invitados y {} por los aliados", extra.first, extra.second);
+    log::Info("[Zonas] Mantengo cargadas de más: {} por los invitados y {} por los aliados y el punto de reaparición", extra.first, extra.second);
   }
 }
 
@@ -357,13 +364,15 @@ void OnFrame() {
   g_nextFind = now + kFindInterval;
   const bool hosting = IsHostInCity();
   SharePlayers(hosting && !game::session::PlayingAlone(g_base) ? FindPlayers() : std::vector<guest_world::Position>{});
+  int respawnZone = -1;
   if (hosting && IsChaosSquad()) {
+    respawnZone = RespawnZone();
     FollowAllies();
     FindNewAllies();
   } else {
     g_allies.clear();
   }
-  ShareZones();
+  ShareZones(respawnZone);
   ReportExtraZones();
 }
 
@@ -377,6 +386,14 @@ void Init(uintptr_t exeBase) {
 void Tick() {
   g_tried = g_tried || hook::Install("Zonas", "elegir zonas de la ciudad", g_base + kChooseZonesRva,
                                      kChooseZonesExpected, &ChooseZonesDetour, &g_chooseZones);
+  if (!g_restartWatched) {
+    const auto result = hook::RedirectCall(g_base + kRestartCallRva, g_base + kRestartRva,
+                                           reinterpret_cast<const void*>(&RestartDetour));
+    g_restartWatched = result != hook::CallHookResult::NotReady;
+    if (result == hook::CallHookResult::Failed) {
+      log::Warn("[Zonas] No pude vigilar los reinicios del mundo al reaparecer");
+    }
+  }
 }
 
 }  // namespace so::zone_keeper

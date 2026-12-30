@@ -2,7 +2,7 @@
 
 Mod para intentar devolver el multijugador (Chaos Squad) a Sunset Overdrive en Steam PC.
 
-**Versión 0.97.1: multijugador LAN funcionando entre dos PCs, y Chaos Squad jugable en una PC** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
+**Versión 0.97.2: multijugador LAN funcionando entre dos PCs, y Chaos Squad jugable en una PC** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
 (`SunsetOnline.log`), el mod puede usar las funciones de LAN del juego según `lan_role` en el
 `.ini`. En `commandline.txt` hacen falta `-lan` y `-cryptography none` en **todas** las PCs
 (el cifrado de fábrica usaba una clave del servicio en línea, que ya no existe):
@@ -163,6 +163,10 @@ mantiene cargadas también las zonas donde están los aliados, hasta 8 (0.96.8, 
 **Invitado que se adelanta:** un invitado no activa una zona hasta que el anfitrión la tiene cargada. Si se alejaba, veía la ciudad
 borrosa y no podía columpiarse ni deslizarse. El anfitrión carga ahora también las zonas alrededor de cada invitado, hasta 16
 (0.97.1, `zone_keeper.cpp`, líneas `[Zonas]`). Falta probarlo.
+
+**Morir en grupo:** la misión fracasa si caen todos a la vez, como en el original. Quien todavía está cargando no cuenta como caído
+(0.97.2, `solo_rules.cpp`). El anfitrión mantiene cargado el punto donde se reaparece: si el juego no lo encontraba, reiniciaba el mundo
+de todos (`zone_keeper.cpp`). Falta probarlo.
 
 **Expulsión por inactividad:** el juego sacaba de Chaos Squad a los 5 minutos y 10 segundos, y si era el anfitrión se caía la partida
 de todos. Está desactivada (0.97.1, arreglo 16 de `game_fixes.cpp`). Falta probarlo.
