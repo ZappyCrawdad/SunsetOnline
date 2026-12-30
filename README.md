@@ -21,6 +21,21 @@ recupera **Chaos Squad** (Pelotón Caos), el modo cooperativo que la versión de
 - **Viajar por separado:** el viaje rápido mueve solo a quien lo usa.
 - **Ver a tu grupo en el mapa:** cada jugador sale en el minimapa y con una flecha de color en el mapa de la pausa.
 
+## Capturas
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/img/captura_ciudad.webp" alt="Tres jugadores en una calle de Sunset City durante una misión"><br><b>La campaña, en grupo.</b> Tres jugadores en la misma misión.</td>
+    <td width="50%"><img src="docs/img/captura_azotea.webp" alt="Un jugador salta por los aires mientras los otros dos están en una azotea"><br><b>Cada quien a su ritmo.</b> Todos se mueven libres y con su nombre a la vista.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/img/captura_grupo.webp" alt="Dos personajes con ropa y peinado distintos, uno junto al otro"><br><b>Tu propio personaje.</b> Cada jugador entra con el suyo y con su ropa.</td>
+    <td width="50%"><img src="docs/img/captura_puntuacion.webp" alt="Tabla de puntuación de Pelotón Caos con tres jugadores"><br><b>Chaos Squad.</b> La puntuación al terminar una misión.</td>
+  </tr>
+</table>
+
+En las capturas cambiamos los nombres de los jugadores.
+
 ## Estado
 
 | Función | Estado |
@@ -29,7 +44,8 @@ recupera **Chaos Squad** (Pelotón Caos), el modo cooperativo que la versión de
 | Dos jugadores por internet (Steam) | Funciona, en pruebas |
 | Campaña en grupo | Funciona, en pruebas |
 | Chaos Squad con dos jugadores | Se puede jugar, con errores conocidos |
-| Más de dos jugadores | Sin probar |
+| Tres jugadores por internet | Se puede jugar, con errores conocidos |
+| Más de tres jugadores | Sin probar |
 | Misiones de los DLC en grupo | Sin probar |
 
 <p align="center"><img src="docs/img/separador.webp" alt="" width="100%"></p>
