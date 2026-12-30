@@ -34,4 +34,10 @@ inline bool IsHost(uintptr_t exeBase) { return reinterpret_cast<bool (*)(void*)>
 // ¿Estamos en la partida de otro jugador?
 inline bool IsGuest(uintptr_t exeBase) { return InGame(exeBase) && !IsHost(exeBase); }
 
+// ¿La partida en la que estamos es de Chaos Squad? Vale también para los invitados.
+// Solo desde el hilo del juego.
+inline constexpr uintptr_t kGetGameTypeRva = 0x12AA140;  // 0 = campaña, 1 = Chaos Squad.
+
+inline bool IsChaosSquad(uintptr_t exeBase) { return reinterpret_cast<int (*)()>(exeBase + kGetGameTypeRva)() == 1; }
+
 }  // namespace so::game::session

@@ -42,9 +42,6 @@ constexpr std::array<uint8_t, 15> kChooseZonesExpected{
 };
 using ChooseZonesFn = bool (*)(void* loader, uint32_t* wanted, float* distances, const float* center);
 
-constexpr uintptr_t kGetGameTypeRva = 0x12AA140;
-constexpr int kGameTypeChaosSquad = 1;
-
 constexpr uintptr_t kLoaderRva = 0x3ADEF80;
 constexpr size_t kLoaderStepOffset = 0x1833C;
 constexpr uint32_t kLoaderInWorld = 19;
@@ -220,8 +217,6 @@ bool IsHostInCity() {
          game::session::IsHost(g_base);
 }
 
-bool IsChaosSquad() { return GameFunction<int (*)()>(kGetGameTypeRva)() == kGameTypeChaosSquad; }
-
 // Dónde está cada jugador que ya tiene personaje. El de esta PC también sale, pero sus zonas ya están pedidas.
 std::vector<guest_world::Position> FindPlayers() {
   std::vector<guest_world::Position> places;
@@ -388,7 +383,7 @@ void OnFrame() {
   const bool hosting = IsHostInCity();
   SharePlayers(hosting && !game::session::PlayingAlone(g_base) ? FindPlayers() : std::vector<guest_world::Position>{});
   int respawnZone = -1;
-  if (hosting && IsChaosSquad()) {
+  if (hosting && game::session::IsChaosSquad(g_base)) {
     respawnZone = RespawnZone();
     FollowAllies();
     FindNewAllies();

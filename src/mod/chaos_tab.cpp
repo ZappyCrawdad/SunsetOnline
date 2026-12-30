@@ -5,6 +5,7 @@
 #include "game/pause_menu_patch.hpp"
 #include "game/riot_menu_patch.hpp"
 #include "game/scaleform.hpp"
+#include "game/session.hpp"
 #include "mod/chaos_background.hpp"
 #include "mod/chaos_session.hpp"
 #include "mod/menu_files.hpp"
@@ -49,7 +50,8 @@ void ProcessCommandDetour(void* screen, uint32_t command, const Value* args, uin
     g_originalProcessCommand(screen, command, args, count);
     return;
   }
-  const bool toCampaign = chaos_session::Active();
+  // El invitado no empezó la partida él: por eso miramos también a qué se está jugando.
+  const bool toCampaign = chaos_session::Active() || game::session::IsChaosSquad(g_exeBase);
   log::Info("[Pestaña] El jugador pidió cambiar a {}", toCampaign ? "la campaña" : "Pelotón Caos");
   mode_switch::Begin(toCampaign ? chaos_session::Mode::Campaign : chaos_session::Mode::ChaosSquad, &ExitToMainMenu);
 }

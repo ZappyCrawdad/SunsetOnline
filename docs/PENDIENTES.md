@@ -1,6 +1,6 @@
 # Pendientes
 
-Actualizado con la versión 0.97.3.
+Actualizado con la versión 0.97.4.
 
 ## Por programar
 
@@ -57,6 +57,8 @@ Actualizado con la versión 0.97.3.
 - [ ] Separarse mucho (más de 400 m) sin que el anfitrión se cierre en Sunset.exe+0x5B3480 (0.97.3): límite de 12 zonas y arreglo 18.
   Las líneas `[Zonas]` dicen cuántos objetos hay; no deberían pasar de unos 135000 de 151552.
 - [ ] Salir de la partida del anfitrión y volver a unirse con otra invitación, sin cerrar el juego (0.97.0).
+- [ ] El invitado sale de Pelotón Caos por la pestaña de la pausa y por las opciones: las dos lo regresan a su campaña, y el
+  anfitrión sigue jugando (0.97.4).
 - [ ] Ctrl + F8 (anfitrión, 2 segundos) da por fallida una misión atorada y la ronda sigue (0.96.6).
 - [ ] Recolectar puntos: ¿cuentan los que recoge la PC 2? (el log del anfitrión lo apunta con `[Recolectar]`).
 - [ ] Estructura que hay que destruir: ¿baja su vida con los dos jugadores?

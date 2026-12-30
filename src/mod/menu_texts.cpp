@@ -1,6 +1,7 @@
 #include "mod/menu_texts.hpp"
 
 #include "core/hook_installer.hpp"
+#include "game/session.hpp"
 #include "mod/chaos_session.hpp"
 
 #include <array>
@@ -33,8 +34,8 @@ struct Replacement {
 constexpr std::array kReplacements{
     Replacement{When::InChaosSquad, "TITLE_EXIT_TO_MAIN_MENU", "SALIR DE PELOTÓN CAOS", "LEAVE CHAOS SQUAD"},
     Replacement{When::InChaosSquad, "ALERT_EXIT_TO_MAIN_MENU_TITLE", "SALIR DE PELOTÓN CAOS", "LEAVE CHAOS SQUAD"},
-    Replacement{When::InChaosSquad, "ALERT_EXIT_TO_MAIN_MENU_DESCRIPTION", "¿Quieres terminar esta partida de Pelotón Caos y volver al menú principal?",
-                "End this Chaos Squad match and return to the main menu?"},
+    Replacement{When::InChaosSquad, "ALERT_EXIT_TO_MAIN_MENU_DESCRIPTION", "¿Quieres salir de esta partida de Pelotón Caos y volver a la campaña?",
+                "Leave this Chaos Squad match and return to the campaign?"},
     // El aviso de la pestaña "Pelotón Caos": el juego solo traía el de volver a la campaña.
     Replacement{When::InCampaign, "CS_RESULTS_RETURNTOCAMPAIGN", "JUGAR PELOTÓN CAOS", "PLAY CHAOS SQUAD"},
     Replacement{When::InCampaign, "CS_RETURNTOCAMPAIGN_TEXT",
@@ -63,7 +64,7 @@ bool GameIsInSpanish(void* table) {
 
 const char* LocalizeDetour(void* table, const char* key) {
   if (key) {
-    const When now = chaos_session::Active() ? When::InChaosSquad : When::InCampaign;
+    const When now = chaos_session::Active() || game::session::IsChaosSquad(g_exeBase) ? When::InChaosSquad : When::InCampaign;
     for (OwnText& own : g_ownTexts) {
       if (own.key == key) {
         own.last = own.make(GameIsInSpanish(table));

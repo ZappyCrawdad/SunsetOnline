@@ -2,7 +2,7 @@
 
 Mod para intentar devolver el multijugador (Chaos Squad) a Sunset Overdrive en Steam PC.
 
-**Versión 0.97.3: multijugador LAN funcionando entre dos PCs, y Chaos Squad jugable en una PC** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
+**Versión 0.97.4: multijugador LAN funcionando entre dos PCs, y Chaos Squad jugable en una PC** (se ven, se mueven juntos y aguanta). Además de observar el juego y su red
 (`SunsetOnline.log`), el mod puede usar las funciones de LAN del juego según `lan_role` en el
 `.ini`. En `commandline.txt` hacen falta `-lan` y `-cryptography none` en **todas** las PCs
 (el cifrado de fábrica usaba una clave del servicio en línea, que ya no existe):
@@ -232,7 +232,8 @@ con la pantalla de carga puesta (`mode_switch.cpp`), para no pasar por el menú 
 esperaban un estado del menú que solo llega después de elegir "Continuar"; la 0.87 hace esa elección ella misma y ya entra directo.
 **No uses la 0.87:** elegía "Continuar" antes de que el juego actualizara su lista de partidas guardadas, no encontraba la
 última y empezaba una desde cero. La 0.88 actualiza la lista antes y, si la lectura falla, se queda en el menú.
-Salir de Pelotón Caos desde las opciones de la pausa también regresa a la campaña.
+Salir de Pelotón Caos desde las opciones de la pausa también regresa a la campaña. La 0.97.4 hace lo mismo para el invitado: antes, su
+pestaña le ofrecía jugar Pelotón Caos y la opción de salir lo dejaba en el menú principal.
 
 **Aspecto del personaje (0.91, probado en una PC; la 0.92 lo extiende al invitado, falta probarlo):** al entrar a Pelotón Caos o volver de ahí, el personaje aparecía mezclado con
 otro. El juego tiene dos fichas de personaje, una para la campaña y otra para Pelotón Caos, y la segunda empieza vacía, con el

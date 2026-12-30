@@ -48,21 +48,23 @@ bool WantsToExit(uint32_t command, const void* values, uint32_t count) {
 void ProcessCommandDetour(void* menu, uint32_t command, const void* values, uint32_t count) {
   // Lo miramos antes: la función original puede cambiar los valores.
   const bool exit = WantsToExit(command, values, count);
+  // Salir de Pelotón Caos regresa a la campaña, como en el original, seas anfitrión o invitado.
+  // Si ya hay un cambio de modo pedido, esta salida es parte de él.
+  const bool toCampaign = exit && !chaos_session::SwitchPending() &&
+                          (chaos_session::Active() || game::session::IsChaosSquad(g_exeBase));
   g_originalProcessCommand(menu, command, values, count);
   if (!exit) {
     return;
   }
-  if (!game::session::IsGuest(g_exeBase)) {
-    log::Info("[Salir] Salir al menú principal: el juego cierra su propia partida");
-    // Salir de Pelotón Caos regresa a la campaña, como en el original. Si ya hay un
-    // cambio de modo pedido, esta salida es parte de él.
-    if (chaos_session::Active() && !chaos_session::SwitchPending()) {
-      mode_switch::Begin(chaos_session::Mode::Campaign, [] {});
-    }
-    return;
+  if (game::session::IsGuest(g_exeBase)) {
+    log::Info("[Salir] Dejo la partida del anfitrión");
+    reinterpret_cast<void (*)()>(g_exeBase + game::net::kGameNetLeaveRva)();
+  } else {
+    log::Info("[Salir] El juego cierra su propia partida");
   }
-  log::Info("[Salir] Salir al menú principal: dejo la partida del anfitrión");
-  reinterpret_cast<void (*)()>(g_exeBase + game::net::kGameNetLeaveRva)();
+  if (toCampaign) {
+    mode_switch::Begin(chaos_session::Mode::Campaign, [] {});
+  }
 }
 
 }  // namespace
