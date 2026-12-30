@@ -416,6 +416,18 @@ std::vector<uint8_t> BuildFindSectionFix(uintptr_t address) {
   return InstallCave(address, kFindSectionExpected.size(), cave);
 }
 
+// Fix 16: en Chaos Squad el juego saca al jugador tras 5 minutos sin tocar el mando
+// (avisa y espera 10 segundos más). En los servidores originales eso liberaba un
+// lugar, pero aquí el anfitrión ES el servidor: al salir él se cae la partida de todos.
+// Además no siempre reconoce que alguien está jugando. Nos saltamos el control
+// entero, igual que con la opción "-disable_afk_disconnect" del propio juego.
+constexpr uint32_t kIdleKickRva = 0x55A4CE;
+constexpr std::array<uint8_t, 6> kIdleKickExpected{0x0F, 0x84, 0xC6, 0x01, 0x00, 0x00};  // je fin (si está apagado)
+
+std::vector<uint8_t> BuildIdleKickFix(uintptr_t) {
+  return {0x90, 0xE9, 0xC6, 0x01, 0x00, 0x00};  // nop; jmp fin
+}
+
 const std::array kFixes{
     Fix{"enviar solo los trozos de misión que caben en el mensaje (+0x124CB4B)", kChunkIndexRva,
         kChunkIndexExpected, &BuildChunkIndexFix},
@@ -447,6 +459,8 @@ const std::array kFixes{
         kSaveHeaderReadExpected, &BuildSaveHeaderReadFix},
     Fix{"no cerrar si en la carpeta de partidas hay un archivo que no lo es (+0x1E41C80)", kFindSectionRva,
         kFindSectionExpected, &BuildFindSectionFix},
+    Fix{"no sacar a nadie de Chaos Squad por inactividad (+0x55A4CE)", kIdleKickRva, kIdleKickExpected,
+        &BuildIdleKickFix},
 };
 
 constexpr int kCryptoCheckTicks = 20;  // Unos 10 s.

@@ -1,6 +1,6 @@
 # Pendientes
 
-Actualizado con la versión 0.97.0.
+Actualizado con la versión 0.97.1.
 
 ## Por programar
 
@@ -20,10 +20,7 @@ Actualizado con la versión 0.97.0.
 - [ ] NPCs que desaparecen en el invitado. Desde la 0.96.7 el registro del invitado (`[Personas]`, `people_watch.cpp`) dice el motivo:
   no se pudo crear, lo quitó el anfitrión o esta PC descargó su zona. No hace falta el registro del anfitrión. Dato: el juego
   ata cada personaje a una zona de la ciudad y solo existe en las PCs que la tienen cargada.
-  Sospecha: si el invitado se aleja del anfitrión, el anfitrión no tiene cargada esa zona y ahí no hay nadie.
-- [ ] El anfitrión (PC 2) salió solo de Chaos Squad a la campaña en plena misión y sacó al invitado (29 dic, 18:39, con la 0.96.1).
-  Sospecha: la cabina de fotos, que en Chaos Squad ofrece volver a la campaña (0x5A30E0). Desde la 0.96.9 el registro del
-  anfitrión dice quién cerró la partida (líneas `[Partida]`, `leave_watch.cpp`).
+  Si el invitado se alejaba, el anfitrión no tenía cargada esa zona: la 0.97.1 lo corrige. Confirmar si aún pasa.
 - [ ] Más de 2 jugadores: nunca se ha intentado.
 - [ ] Misiones de los DLC en grupo.
 - [ ] Posible cierre del invitado si el anfitrión tiene más de 64 misiones completadas (Reborn lo arregló).
@@ -44,9 +41,13 @@ Actualizado con la versión 0.97.0.
 - [ ] Jugar un rato largo como invitado sin que el juego se cierre (lista de objetos, 0.96.2). Si el registro dice `[Objetos]`, buscar qué escribe sobre los huecos libres.
 - [x] Viaje rápido por separado (0.95).
 - [ ] Una ronda completa de Chaos Squad: Defensa Nocturna, premio final, votación y que la segunda ronda empiece (0.96).
-- [ ] "Escort the Scouts" (distrito 2): que los exploradores no desaparezcan (0.96.8, `ally_keeper.cpp`). El arreglo actúa en el
+- [ ] "Escort the Scouts" (distrito 2): que los exploradores no desaparezcan (0.96.8, `zone_keeper.cpp`). El arreglo actúa en el
   **anfitrión**: esa PC debe tener la versión nueva. Prueba: que el anfitrión se adelante bastante a la escolta. La causa salió de leer
   el código, falta confirmarla jugando; si pasa otra vez, el registro del anfitrión lo cuenta en las líneas `[Aliados]`.
+- [ ] Jugar más de 6 minutos seguidos en Chaos Squad sin que la partida se cierre sola (0.97.1). El juego sacaba al anfitrión por
+  inactividad 5 min 10 s después de entrar, aunque se moviera (29 dic, 18:39 y 20:12).
+- [ ] El invitado se adelanta más de 150 m y puede columpiarse y deslizarse por los rieles (0.97.1, `zone_keeper.cpp`). El arreglo
+  actúa en el anfitrión, líneas `[Zonas]`. Vigilar la memoria y los tirones del anfitrión: carga más ciudad que antes.
 - [ ] Salir de la partida del anfitrión y volver a unirse con otra invitación, sin cerrar el juego (0.97.0).
 - [ ] Ctrl + F8 (anfitrión, 2 segundos) da por fallida una misión atorada y la ronda sigue (0.96.6).
 - [ ] Recolectar puntos: ¿cuentan los que recoge la PC 2? (el log del anfitrión lo apunta con `[Recolectar]`).

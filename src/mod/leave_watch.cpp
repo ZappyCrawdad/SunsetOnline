@@ -19,8 +19,8 @@ struct Caller {
   const char* who;
 };
 constexpr std::array kCallers{
-    Caller{0x5A22B8, "cambio de modo desde la cabina de fotos o su menú"},
-    Caller{0x5A2427, "cambio de modo desde la cabina de fotos o su menú (sin encontrar partida)"},
+    Caller{0x5A22B8, "vuelta a la campaña (cabina de fotos, su menú o expulsión por inactividad)"},
+    Caller{0x5A2427, "vuelta a la campaña (cabina de fotos, su menú o expulsión por inactividad) (sin encontrar partida)"},
     Caller{0x552D19, "la red del juego dio la partida por perdida"},
     Caller{0x556A08, "el juego se suspendió o cambió de usuario"},
     Caller{0x516D83, "orden de un aviso en pantalla"},

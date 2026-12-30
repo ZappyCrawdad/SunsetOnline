@@ -1,4 +1,4 @@
-#include "mod/ally_keeper.hpp"
+#include "mod/zone_keeper.hpp"
 
 #include "core/hook_installer.hpp"
 #include "core/log.hpp"
@@ -16,10 +16,12 @@
 #include <chrono>
 #include <cmath>
 #include <format>
+#include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
 
-namespace so::ally_keeper {
+namespace so::zone_keeper {
 namespace {
 
 using namespace std::chrono_literals;
@@ -85,6 +87,22 @@ constexpr size_t WordOf(int zone) { return static_cast<size_t>(kMaxZones - 1 - z
 constexpr uint32_t BitOf(int zone) { return 1U << (zone & 31); }
 using ZoneSet = std::array<std::atomic<uint32_t>, kMaxZones / 32>;
 
+// Los jugadores de la partida, también los de otras PCs, recorridos como lo hace el juego.
+constexpr uintptr_t kPlayersBeginRva = 0x12A8FB0;
+constexpr uintptr_t kPlayersIsValidRva = 0x12A91A0;
+constexpr uintptr_t kPlayersNextRva = 0x12A91C0;
+constexpr uintptr_t kResolveHandleRva = 0x198BF80;
+constexpr uintptr_t kPlayerActorIdRva = 0x12A9D10;
+constexpr uintptr_t kPlayerActorsRva = 0x316BD50;
+constexpr uintptr_t kFindPlayerActorRva = 0x1290530;
+constexpr uintptr_t kActorPositionRva = 0x1CE1C0;
+struct PlayerIterator {
+  void* list;
+  uint32_t handle;
+  int32_t index;
+};
+constexpr int kMaxGuestZones = 16;  // Entre todos los invitados, las más cercanas primero.
+
 struct Ally {
   uint32_t ref;
   std::string name;
@@ -99,23 +117,63 @@ ChooseZonesFn g_chooseZones = nullptr;
 
 // Lo que comparte OnFrame (hilo del juego) con el desvío, que podría correr en otro.
 ZoneSet g_allyZones{};
-std::atomic<int> g_extraZones{0};
+std::atomic<int> g_extraForAllies{0};
+std::atomic<int> g_extraForPlayers{0};
+std::mutex g_playersMutex;
+std::vector<guest_world::Position> g_players;
 
 // Solo en el hilo del juego.
 std::vector<Ally> g_allies;
-int g_lastExtraZones = 0;
+std::pair<int, int> g_lastExtra{};
 Clock::time_point g_nextFind{};
+
+// Pide las zonas que el juego cargaría si el anfitrión estuviera donde está cada jugador.
+// El juego ya evita cargar y descargar la misma zona sin parar cuando alguien camina por el borde.
+int AddZonesAroundPlayers(void* loader, uint32_t* wanted) {
+  std::vector<guest_world::Position> players;
+  {
+    std::lock_guard lock(g_playersMutex);
+    players = g_players;
+  }
+  std::vector<std::pair<float, int>> missing;  // (distancia al jugador, zona)
+  for (const auto& place : players) {
+    std::array<uint32_t, kMaxZones / 32> around{};
+    std::array<float, kMaxZones> distances{};
+    if (!g_chooseZones(loader, around.data(), distances.data(), place.data())) {
+      continue;
+    }
+    for (int zone = 0; zone < kMaxZones; ++zone) {
+      if (around[WordOf(zone)] & ~wanted[WordOf(zone)] & BitOf(zone)) {
+        missing.emplace_back(distances[static_cast<size_t>(zone)], zone);
+      }
+    }
+  }
+  std::ranges::sort(missing);
+  int added = 0;
+  for (const auto& [distance, zone] : missing) {
+    if (added < kMaxGuestZones && !(wanted[WordOf(zone)] & BitOf(zone))) {
+      wanted[WordOf(zone)] |= BitOf(zone);
+      ++added;
+    }
+  }
+  return added;
+}
+
+int AddAllyZones(uint32_t* wanted) {
+  int added = 0;
+  for (size_t i = 0; i < g_allyZones.size(); ++i) {
+    const uint32_t missing = g_allyZones[i].load(std::memory_order_relaxed) & ~wanted[i];
+    wanted[i] |= missing;
+    added += std::popcount(missing);
+  }
+  return added;
+}
 
 bool ChooseZonesDetour(void* loader, uint32_t* wanted, float* distances, const float* center) {
   const bool chosen = g_chooseZones(loader, wanted, distances, center);
   if (chosen && distances) {
-    int extra = 0;
-    for (size_t i = 0; i < g_allyZones.size(); ++i) {
-      const uint32_t missing = g_allyZones[i].load(std::memory_order_relaxed) & ~wanted[i];
-      wanted[i] |= missing;
-      extra += std::popcount(missing);
-    }
-    g_extraZones.store(extra, std::memory_order_relaxed);
+    g_extraForAllies.store(AddAllyZones(wanted), std::memory_order_relaxed);
+    g_extraForPlayers.store(AddZonesAroundPlayers(loader, wanted), std::memory_order_relaxed);
   }
   return chosen;
 }
@@ -125,10 +183,47 @@ T Global(uintptr_t rva) {
   return *reinterpret_cast<const T*>(g_base + rva);
 }
 
+template <class Fn>
+Fn GameFunction(uintptr_t rva) {
+  return reinterpret_cast<Fn>(g_base + rva);
+}
+
 // Solo el anfitrión, y con la ciudad ya cargada.
-bool ShouldKeep() {
+bool IsHostInCity() {
   return Global<uint32_t>(kLoaderRva + kLoaderStepOffset) == kLoaderInWorld && game::session::InGame(g_base) &&
-         game::session::IsHost(g_base) && reinterpret_cast<int (*)()>(g_base + kGetGameTypeRva)() == kGameTypeChaosSquad;
+         game::session::IsHost(g_base);
+}
+
+bool IsChaosSquad() { return GameFunction<int (*)()>(kGetGameTypeRva)() == kGameTypeChaosSquad; }
+
+// Dónde está cada jugador que ya tiene personaje. El de esta PC también sale, pero sus zonas ya están pedidas.
+std::vector<guest_world::Position> FindPlayers() {
+  std::vector<guest_world::Position> places;
+  PlayerIterator it{};
+  GameFunction<void* (*)(void*, PlayerIterator*)>(kPlayersBeginRva)(
+      reinterpret_cast<void*>(g_base + game::session::kPlayerListRva), &it);
+  for (; GameFunction<bool (*)(PlayerIterator*)>(kPlayersIsValidRva)(&it);
+       GameFunction<void* (*)(PlayerIterator*)>(kPlayersNextRva)(&it)) {
+    void* player = GameFunction<void* (*)(uint32_t*)>(kResolveHandleRva)(&it.handle);
+    if (!player) {
+      continue;
+    }
+    uint32_t id = 0;
+    GameFunction<uint32_t* (*)(void*, uint32_t*)>(kPlayerActorIdRva)(player, &id);
+    void* actor = id != 0 ? GameFunction<void* (*)(void*, uint32_t)>(kFindPlayerActorRva)(
+                                reinterpret_cast<void*>(g_base + kPlayerActorsRva), id)
+                          : nullptr;
+    if (actor) {
+      const float* place = GameFunction<const float* (*)(void*)>(kActorPositionRva)(actor);
+      places.push_back({place[0], place[1], place[2]});
+    }
+  }
+  return places;
+}
+
+void SharePlayers(std::vector<guest_world::Position> players) {
+  std::lock_guard lock(g_playersMutex);
+  g_players = std::move(players);
 }
 
 std::string NameOf(const Actor* a) {
@@ -247,10 +342,10 @@ void ShareZones() {
 }
 
 void ReportExtraZones() {
-  const int extra = g_extraZones.load(std::memory_order_relaxed);
-  if (extra != g_lastExtraZones) {
-    g_lastExtraZones = extra;
-    log::Info("[Aliados] Zonas que mantengo cargadas solo por los aliados: {}", extra);
+  const std::pair extra{g_extraForPlayers.load(std::memory_order_relaxed), g_extraForAllies.load(std::memory_order_relaxed)};
+  if (extra != g_lastExtra) {
+    g_lastExtra = extra;
+    log::Info("[Zonas] Mantengo cargadas de más: {} por los invitados y {} por los aliados", extra.first, extra.second);
   }
 }
 
@@ -260,7 +355,9 @@ void OnFrame() {
     return;
   }
   g_nextFind = now + kFindInterval;
-  if (ShouldKeep()) {
+  const bool hosting = IsHostInCity();
+  SharePlayers(hosting && !game::session::PlayingAlone(g_base) ? FindPlayers() : std::vector<guest_world::Position>{});
+  if (hosting && IsChaosSquad()) {
     FollowAllies();
     FindNewAllies();
   } else {
@@ -278,8 +375,8 @@ void Init(uintptr_t exeBase) {
 }
 
 void Tick() {
-  g_tried = g_tried || hook::Install("Aliados", "elegir zonas de la ciudad", g_base + kChooseZonesRva,
+  g_tried = g_tried || hook::Install("Zonas", "elegir zonas de la ciudad", g_base + kChooseZonesRva,
                                      kChooseZonesExpected, &ChooseZonesDetour, &g_chooseZones);
 }
 
-}  // namespace so::ally_keeper
+}  // namespace so::zone_keeper
