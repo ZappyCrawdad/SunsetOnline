@@ -2,6 +2,7 @@
 
 #include "core/hook_installer.hpp"
 #include "core/log.hpp"
+#include "game/lobby.hpp"
 #include "game/scaleform.hpp"
 #include "game/title_menu_patch.hpp"
 #include "mod/chaos_lobby.hpp"
@@ -12,9 +13,11 @@
 #include "mod/lan_role.hpp"
 #include "mod/menu_files.hpp"
 #include "mod/menu_texts.hpp"
+#include "mod/steam_lobby.hpp"
 
 #include <array>
-#include <format>
+#include <chrono>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -22,6 +25,8 @@
 namespace so::title_menu {
 namespace {
 
+using namespace std::chrono_literals;
+using Clock = std::chrono::steady_clock;
 using game::scaleform::CommandHash;
 using game::scaleform::Value;
 
@@ -37,12 +42,16 @@ constexpr uint32_t kStartCampaign = CommandHash("startCampaign");
 constexpr uint32_t kLoadSave = CommandHash("titleLoadSave");
 constexpr uint32_t kClose = CommandHash("close");
 
-// --- La opción que agregamos --------------------------------------------------
+// --- La pantalla del menú principal --------------------------------------------
+constexpr uintptr_t kTitleMenuRva = 0x3C1BF00;
+constexpr size_t kScreenStateOffset = 0x74;
+constexpr int kScreenActive = 3;
+constexpr auto kIntroTime = 3s;  // Lo que tarda en aparecer la lista.
+
+// --- Las opciones que agregamos --------------------------------------------------
 using game::title_menu_patch::Option;
-constexpr Option kPlayChaosOption{"LOC_ID_PLAY_CHAOS_SQUAD", "PLAY_CHAOS"};  // Este texto ya es del juego.
 constexpr Option kLobbyOption{"SUNSETONLINE_LOBBY", "OPEN_CHAOS_LOBBY"};
 constexpr Option kRoleOption{"SUNSETONLINE_ROLE", "SWITCH_ROLE"};
-constexpr uint32_t kPlayChaos = CommandHash(kPlayChaosOption.command);
 constexpr uint32_t kOpenLobby = CommandHash(kLobbyOption.command);
 constexpr uint32_t kSwitchRole = CommandHash(kRoleOption.command);
 constexpr const char* kFile = "title";
@@ -52,7 +61,7 @@ bool g_commandHooked = false;
 bool g_registered = false;
 game::scaleform::ProcessCommandFn g_originalProcessCommand = nullptr;
 void* g_menuToRefresh = nullptr;  // Solo en el hilo del juego.
-void* g_menuUnderLobby = nullptr;  // El menú desde el que se abrió la sala.
+std::optional<Clock::time_point> g_waitingSince;  // Desde cuándo el menú espera al jugador.
 
 std::string LobbyText(bool spanish) { return spanish ? "SALA DE PELOTÓN CAOS" : "CHAOS SQUAD LOBBY"; }
 
@@ -66,10 +75,7 @@ std::string RoleText(bool spanish) {
 std::vector<Option> OptionsToAdd() {
   std::vector<Option> options;
   if (chaos_session::Enabled()) {
-    options.push_back(kPlayChaosOption);
-    if (chaos_lobby::Ready()) {
-      options.push_back(kLobbyOption);
-    }
+    options.push_back(kLobbyOption);
   }
   if (lan_role::CanSwitch()) {
     options.push_back(kRoleOption);
@@ -94,20 +100,46 @@ void Continue(void* menu) {
   g_originalProcessCommand(menu, kClose, &self, 1);
 }
 
-void PlayChaosSquad(void* menu) {
-  log::Info("[Menú] El jugador eligió jugar Pelotón Caos");
-  chaos_session::Request();
-  Continue(menu);
+void* TitleMenu() { return reinterpret_cast<void*>(g_exeBase + kTitleMenuRva); }
+
+bool WaitingForPlayer() {
+  return game::lobby::IsWaiting(reinterpret_cast<void*>(g_exeBase + game::lobby::kRva)) &&
+         *reinterpret_cast<const int*>(static_cast<const uint8_t*>(TitleMenu()) + kScreenStateOffset) == kScreenActive;
 }
 
 void PlayFromLobby() {
-  if (void* menu = std::exchange(g_menuUnderLobby, nullptr)) {
-    PlayChaosSquad(menu);
+  if (!g_originalProcessCommand || !WaitingForPlayer()) {
+    log::Warn("[Menú] El menú principal ya no está esperando; no empiezo Pelotón Caos");
+    return;
+  }
+  log::Info("[Menú] Empiezo Pelotón Caos desde su sala");
+  chaos_session::TakeSwitch();  // El jugador se adelantó al cambio automático.
+  chaos_session::Request();
+  Continue(TitleMenu());
+}
+
+// Al aceptar una invitación en el menú principal, enseña la sala en la que está el anfitrión.
+void OpenLobbyForInvite() {
+  if (!WaitingForPlayer()) {
+    g_waitingSince.reset();
+    return;
+  }
+  if (!g_waitingSince) {
+    g_waitingSince = Clock::now();
+  }
+  if (!steam_lobby::InviteWaiting() || steam_lobby::HostChaosStage() == steam_lobby::HostStage::None ||
+      !chaos_lobby::Ready() || chaos_session::SwitchPending() || Clock::now() - *g_waitingSince < kIntroTime) {
+    return;
+  }
+  steam_lobby::TakeInvite();
+  if (!chaos_lobby::IsOpen()) {
+    log::Info("[Menú] Aceptaste una invitación; abro la sala de Pelotón Caos");
+    chaos_lobby::Open(true);
   }
 }
 
 bool IsPlayerChoice(uint32_t command) {
-  return command == kPlayChaos || command == kOpenLobby || command == kSwitchRole || command == kStartCampaign ||
+  return command == kOpenLobby || command == kSwitchRole || command == kStartCampaign ||
          command == kLoadSave;
 }
 
@@ -115,14 +147,9 @@ void ProcessCommandDetour(void* menu, uint32_t command, const Value* args, uint3
   if (chaos_lobby::IsOpen() && IsPlayerChoice(command)) {
     return;  // La sala está encima: esa tecla era para ella.
   }
-  if (command == kPlayChaos) {
-    chaos_session::TakeSwitch();  // El jugador se adelantó al cambio automático.
-    PlayChaosSquad(menu);
-    return;
-  }
   if (command == kOpenLobby) {
-    g_menuUnderLobby = menu;
-    chaos_lobby::Open();
+    steam_lobby::TakeInvite();
+    chaos_lobby::Open(false);
     return;
   }
   if (command == kSwitchRole) {
@@ -134,6 +161,7 @@ void ProcessCommandDetour(void* menu, uint32_t command, const Value* args, uint3
   if (command == kStartCampaign || command == kLoadSave) {
     chaos_session::TakeSwitch();
     chaos_session::CancelRequest();  // Eligió la campaña.
+    steam_lobby::TakeInvite();
   }
   g_originalProcessCommand(menu, command, args, count);
 }
@@ -145,6 +173,7 @@ void Init(uintptr_t exeBase) {
   menu_texts::Register(std::string(kLobbyOption.textKey), &LobbyText);
   menu_texts::Register(std::string(kRoleOption.textKey), &RoleText);
   frame_events::Subscribe(&RefreshList);
+  frame_events::Subscribe(&OpenLobbyForInvite);
   chaos_lobby::Init(exeBase, &PlayFromLobby);
 }
 
@@ -155,7 +184,8 @@ void Tick() {
     g_commandHooked = hook::Install("Menú", "comandos del menú principal", g_exeBase + kProcessCommandRva,
                                     kProcessCommandExpected, &ProcessCommandDetour, &g_originalProcessCommand);
   }
-  if (g_originalProcessCommand && !g_registered && !OptionsToAdd().empty()) {
+  const bool lobbyReady = chaos_lobby::Ready() || !chaos_session::Enabled();
+  if (g_originalProcessCommand && lobbyReady && !g_registered && !OptionsToAdd().empty()) {
     g_registered = true;
     menu_files::Register({kFile, "opciones agregadas al menú principal", [](auto& menu) {
                             return game::title_menu_patch::AddOptions(menu, OptionsToAdd());

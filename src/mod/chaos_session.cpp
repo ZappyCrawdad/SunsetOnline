@@ -16,6 +16,7 @@ void Init(bool enabled) { g_enabled = enabled; }
 bool Enabled() { return g_enabled; }
 
 void Request() { g_requested = true; }
+bool Requested() { return g_requested; }
 void CancelRequest() { g_requested = false; }
 bool TakeRequest() { return g_requested.exchange(false); }
 

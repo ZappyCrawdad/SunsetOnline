@@ -9,8 +9,9 @@ namespace so::chaos_session {
 void Init(bool enabled);
 bool Enabled();
 
-// El jugador eligió "Jugar Pelotón Caos" / otra opción del menú principal.
+// El jugador empezó Pelotón Caos desde su sala / eligió otra opción del menú principal.
 void Request();
+bool Requested();
 void CancelRequest();
 // Devuelve si estaba pedido y lo borra: cada petición vale para una partida.
 bool TakeRequest();

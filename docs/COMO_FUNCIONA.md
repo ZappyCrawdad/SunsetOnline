@@ -95,7 +95,8 @@ Chaos Squad, pero se quitaron el menú y las cabinas que lo hacían en Xbox.
 - **La sala (`chaos_lobby.cpp`).** La pantalla original (`PopupRiotSquadMenuUI`) sigue en el juego, pero en PC nadie la abre y depende del
   grupo de Xbox. El mod la abre desde el menú principal, le da los jugadores de la sala de Steam y cambia dos botones: el de buscar
   empieza la partida en el distrito marcado y el de invitar abre la ventana de Steam. La partida es siempre "pública", que aquí
-  significa abierta a tus amigos.
+  significa abierta a tus amigos. El anfitrión comparte por la sala de Steam si espera ahí o ya está jugando: así el invitado ve
+  la sala al aceptar la invitación y entra cuando la partida ya existe.
 - **Cambio de modo (`mode_switch.cpp`).** Pasa de la campaña a Chaos Squad, y al revés, detrás de la pantalla de carga.
 - **Misiones (`mission_world.cpp`, `campaign_guard.cpp`).** Los dos modos comparten el archivo de guardado. El mod reinicia las misiones de
   Chaos Squad al empezar una ronda y protege el estado de las de la campaña.

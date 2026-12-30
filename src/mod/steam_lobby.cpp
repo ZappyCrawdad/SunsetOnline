@@ -1,10 +1,14 @@
 #include "mod/steam_lobby.hpp"
 
 #include "core/log.hpp"
+#include "game/game_info.hpp"
+#include "game/lobby.hpp"
 #include "game/net_info.hpp"
 #include "game/session.hpp"
 #include "game/steam.hpp"
 #include "game/steam_lobby_api.hpp"
+#include "mod/chaos_lobby.hpp"
+#include "mod/chaos_session.hpp"
 #include "mod/lan_experiment.hpp"
 #include "mod/lan_role.hpp"
 #include "mod/steam_tunnel.hpp"
@@ -34,6 +38,9 @@ constexpr auto kHostGoneAfter = 15s;
 
 constexpr int kMaxPlayers = 4;
 constexpr const char* kIpKey = "ip";
+constexpr const char* kStageKey = "caos";  // Lo que hace el anfitrión: ver HostStage.
+constexpr const char* kStageLobby = "sala";
+constexpr const char* kStagePlaying = "jugando";
 
 memory::Module g_exe{};
 bool g_hosts = false;
@@ -43,7 +50,10 @@ std::atomic<uint64_t> g_lobby{0};  // La pantalla de la sala también pregunta, 
 api::CallHandle g_call = 0;  // Crear o entrar a una sala, mientras no termine.
 bool g_callIsJoin = false;
 std::atomic<uint64_t> g_wantedLobby{0};  // Invitación aceptada que falta atender.
+std::atomic<HostStage> g_hostStage{HostStage::None};
+std::atomic<bool> g_inviteWaiting{false};
 std::string g_sharedIp;
+std::string g_sharedStage;
 std::set<uint64_t> g_knownMembers;
 bool g_keyWasDown = false;
 std::optional<Clock::time_point> g_joinAt;        // Cuándo pedir unirse a la partida.
@@ -75,6 +85,31 @@ uint32_t ParseIp(const std::string& text) {
   return ip;
 }
 
+// Qué hace esta PC (anfitriona) con Pelotón Caos. Cargar cuenta como seguir en la sala.
+std::string MyStage() {
+  const bool playing = game::IsCurrentMode(g_exe, game::GameMode::Gameplay);
+  if (chaos_session::Active() && playing) {
+    return kStagePlaying;
+  }
+  const bool inMenu = game::lobby::IsWaiting(reinterpret_cast<void*>(g_exe.base + game::lobby::kRva));
+  const bool loading = chaos_session::Active() && !inMenu;
+  return chaos_lobby::IsOpen() || chaos_session::Requested() || loading ? kStageLobby : "";
+}
+
+HostStage ReadHostStage() {
+  const std::string stage = api::MemberData(g_lobby, api::LobbyOwner(g_lobby), kStageKey);
+  return stage == kStageLobby ? HostStage::Lobby : stage == kStagePlaying ? HostStage::Playing : HostStage::None;
+}
+
+void ShareStage() {
+  if (!g_hosts) {
+    g_hostStage = ReadHostStage();
+  } else if (const std::string stage = MyStage(); stage != g_sharedStage) {
+    api::SetMemberData(g_lobby, kStageKey, stage);
+    g_sharedStage = stage;
+  }
+}
+
 void OnJoinRequest(uint64_t lobby) { g_wantedLobby = lobby; }
 
 void OnSessionRequest(uint64_t user) {
@@ -93,6 +128,9 @@ void Leave(const char* why) {
   }
   g_lobby = 0;
   g_sharedIp.clear();
+  g_sharedStage.clear();
+  g_hostStage = HostStage::None;
+  g_inviteWaiting = false;
   g_knownMembers.clear();
   g_joinAt.reset();
   steam_tunnel::SetPeers(steam::MyId(), LocalIp(), {});
@@ -117,6 +155,7 @@ void FinishCall() {
     log::Info("[Steam] Entré a la sala de {}. En cuanto estés dentro de tu partida, me uno",
               api::FriendName(api::LobbyOwner(g_lobby)));
     g_joinAt = Clock::now() + kJoinDelay;
+    g_inviteWaiting = true;
     return;
   }
   api::LobbyCreated result{};
@@ -185,13 +224,18 @@ std::vector<Member> OtherMembers() {
   const uint64_t lobby = g_lobby;
   const uint64_t me = steam::MyId();
   const int count = lobby != 0 ? api::MemberCount(lobby) : 0;
+  const uint64_t owner = lobby != 0 ? api::LobbyOwner(lobby) : 0;
   for (int i = 0; i < count; ++i) {
     if (const uint64_t id = api::MemberAt(lobby, i); id != 0 && id != me) {
-      members.push_back({id, api::FriendName(id)});
+      members.push_back({id, api::FriendName(id), id == owner});
     }
   }
   return members;
 }
+
+HostStage HostChaosStage() { return g_hostStage; }
+bool InviteWaiting() { return g_inviteWaiting; }
+bool TakeInvite() { return g_inviteWaiting.exchange(false); }
 
 void OpenInvite() {
   const uint64_t lobby = g_lobby;
@@ -244,6 +288,7 @@ void Tick() {
       // Saliste de la partida, pero no de la sala: solo falta volver a unirse.
       log::Info("[Steam] Ya estaba en esa sala; me uno otra vez a la partida");
       g_joinAt = Clock::now() + kJoinDelay;
+      g_inviteWaiting = true;
     }
   }
 
@@ -266,7 +311,13 @@ void Tick() {
     }
   }
   UpdateMembers();
-  if (g_joinAt && Clock::now() >= *g_joinAt && !g_knownMembers.empty()) {
+  ShareStage();
+  if (game::IsCurrentMode(g_exe, game::GameMode::Gameplay)) {
+    g_inviteWaiting = false;  // Ya está en una partida: se une desde ahí, sin pasar por la sala.
+  }
+  // Si el anfitrión sigue en la sala de Pelotón Caos, todavía no hay partida a la que unirse.
+  const bool hostReady = g_hostStage != HostStage::Lobby;
+  if (g_joinAt && Clock::now() >= *g_joinAt && !g_knownMembers.empty() && hostReady) {
     g_joinAt.reset();
     RequestJoin();
   }

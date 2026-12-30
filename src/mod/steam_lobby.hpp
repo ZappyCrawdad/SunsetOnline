@@ -26,9 +26,19 @@ void Tick();  // En el bucle del mod (cada medio segundo).
 struct Member {
   uint64_t id;
   std::string name;
+  bool owner;  // El anfitrión, que es quien creó la sala.
 };
 // Los demás jugadores de la sala. Vacío si no hay sala.
 std::vector<Member> OtherMembers();
+
+// Por dónde va el anfitrión con Pelotón Caos. Lo comparte con los de la sala, para que los
+// invitados lo esperen en la pantalla de la sala y empiecen cuando él ya está dentro.
+enum class HostStage { None, Lobby, Playing };
+HostStage HostChaosStage();  // En un invitado. None si no hay sala o el anfitrión hace otra cosa.
+
+// ¿Se aceptó una invitación y falta enseñar la sala de Pelotón Caos? TakeInvite lo borra.
+bool InviteWaiting();
+bool TakeInvite();
 
 // Abre la ventana de invitar amigos. Si no hay sala (por ejemplo, en un invitado), solo lo apunta.
 void OpenInvite();

@@ -9,6 +9,9 @@
 //   * Los jugadores: los de la sala de Steam, en lugar de los del grupo de Xbox.
 //   * "Buscar": empieza la partida en el distrito marcado, con esta PC como dice su papel.
 //   * "Invitar": abre la ventana de invitar amigos de Steam.
+//
+// En un invitado, mientras el anfitrión está en su sala, el líder es el anfitrión: la pantalla
+// no deja buscar y la partida empieza sola cuando él ya está jugando.
 
 #include <cstdint>
 
@@ -19,7 +22,8 @@ void Init(uintptr_t exeBase, void (*start)());
 void Tick();
 
 bool Ready();   // ¿Está preparada para abrirse?
-void Open();    // En el hilo del juego.
+// En el hilo del juego. followHost: entrar con el anfitrión, aunque ya esté jugando.
+void Open(bool followHost);
 bool IsOpen();  // También mientras se abre o se cierra.
 
 }  // namespace so::chaos_lobby

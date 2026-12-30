@@ -7,6 +7,7 @@
 #include "game/steam.hpp"
 #include "mod/chaos_squad.hpp"
 #include "mod/frame_events.hpp"
+#include "mod/lan_experiment.hpp"
 #include "mod/steam_lobby.hpp"
 
 #include <algorithm>
@@ -43,6 +44,7 @@ constexpr uintptr_t kRefreshRva = 0x4E5400;  // Vuelve a mandar las opciones a l
 
 constexpr size_t kStateOffset = 0x74;
 constexpr int kClosed = 1;
+constexpr int kActive = 3;
 
 // Las opciones de la izquierda. Cada una ocupa 0x18 bytes y empieza con "se puede usar" y "marcada".
 constexpr size_t kOptionsOffset = 0xD8;
@@ -118,12 +120,15 @@ std::array<void*, kFunctionCount + 1> g_functions{};  // La primera casilla es l
 Party g_party;
 bool g_startWhenClosed = false;
 bool g_allDistricts = false;
+bool g_followHost = false;  // Invitado: el anfitrión manda y empezamos cuando él empiece.
 Clock::time_point g_startDeadline{};
 
 template <class T>
 T& Global(uintptr_t rva) {
   return *reinterpret_cast<T*>(g_base + rva);
 }
+
+int ScreenState();
 
 uint8_t* Screen() { return reinterpret_cast<uint8_t*>(g_base + kScreenRva); }
 
@@ -151,7 +156,7 @@ void* const* PartyFunctions() {
   return functions.data();
 }
 
-void AddMember(const std::string& name, uint64_t id, bool local) {
+void AddMember(const std::string& name, uint64_t id, bool local, bool leader) {
   if (g_party.count >= static_cast<int>(kMaxMembers)) {
     return;
   }
@@ -160,8 +165,8 @@ void AddMember(const std::string& name, uint64_t id, bool local) {
   const std::string shown = name.empty() ? "?" : name;  // Sin nombre, la pantalla no lo enseña.
   std::memcpy(member.name, shown.data(), std::min(shown.size(), sizeof(member.name) - 1));
   member.id = {kSteamIdType, id};
+  member.flags = leader ? kLeader : 0;  // Solo el líder puede empezar.
   if (local) {
-    member.flags = kLeader;  // Así esta PC puede elegir y empezar.
     g_party.local = g_party.count;
   }
   // Damos el logro por preguntado: aquí no hay a quién preguntar.
@@ -172,9 +177,9 @@ void AddMember(const std::string& name, uint64_t id, bool local) {
 void FillParty() {
   g_party.functions = PartyFunctions();
   g_party.count = 0;
-  AddMember(steam::PersonaName(), steam::MyId(), true);
+  AddMember(steam::PersonaName(), steam::MyId(), true, !g_followHost);
   for (const auto& other : steam_lobby::OtherMembers()) {
-    AddMember(other.name, other.id, false);
+    AddMember(other.name, other.id, false, g_followHost && other.owner);
   }
 }
 
@@ -211,7 +216,9 @@ void SaveDistrict() {
 }
 
 void StartGame() {
-  if (g_allDistricts) {
+  if (steam_lobby::HostChaosStage() == steam_lobby::HostStage::Playing) {
+    RequestJoin();  // Al entrar en nuestra partida pasamos a la del anfitrión.
+  } else if (g_allDistricts) {
     std::random_device random;
     SetDistrict(static_cast<int>(random() % kDistricts) + 1);
   }
@@ -274,6 +281,8 @@ bool SendOptionsDetour(void* screen, const char* function, const Value* args, ui
       screen, function, args, count, result, delay, repeats, succeeded);
 }
 
+int ScreenState() { return g_ready ? *reinterpret_cast<const int*>(Screen() + kStateOffset) : kClosed; }
+
 // La pantalla usa una copia de su tabla con tres funciones nuestras. La original no se toca.
 bool ReplaceFunctions() {
   auto** original = reinterpret_cast<void**>(g_base + kFunctionsRva);
@@ -294,8 +303,24 @@ bool Redirect(uintptr_t call, uintptr_t target, const void* replacement) {
   return hook::RedirectCall(g_base + call, g_base + target, replacement) == hook::CallHookResult::Installed;
 }
 
+// Invitado: la sala sigue los pasos del anfitrión.
+void FollowHost() {
+  using steam_lobby::HostStage;
+  if (ScreenState() != kActive || g_startWhenClosed) {
+    return;
+  }
+  const HostStage stage = steam_lobby::HostChaosStage();
+  if (stage == HostStage::Playing && g_followHost) {
+    log::Info("[Sala] El anfitrión ya está jugando; entro yo también");
+    StartGame();
+  } else if (stage != HostStage::Playing) {
+    g_followHost = stage == HostStage::Lobby;
+  }
+}
+
 // La partida empieza cuando la sala terminó de cerrarse, para no dejar dos menús a medias.
 void OnFrame() {
+  FollowHost();
   if (!g_startWhenClosed || (IsOpen() && Clock::now() < g_startDeadline)) {
     return;
   }
@@ -329,11 +354,12 @@ void Tick() {
 
 bool Ready() { return g_ready; }
 
-void Open() {
+void Open(bool followHost) {
+  g_followHost = followHost;
   Screen()[0x198] = 0;  // 1 = se abre desde una partida de Pelotón Caos y pregunta si quieres salir.
   CallSlot(kOpenSlot);
 }
 
-bool IsOpen() { return g_ready && *reinterpret_cast<const int*>(Screen() + kStateOffset) > kClosed; }
+bool IsOpen() { return ScreenState() > kClosed; }
 
 }  // namespace so::chaos_lobby
