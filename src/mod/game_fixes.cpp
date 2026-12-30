@@ -448,6 +448,27 @@ std::vector<uint8_t> BuildLosBlockerFix(uintptr_t address) {
   return InstallCave(address, kLosBlockerExpected.size(), cave);
 }
 
+// Fix 18: el juego solo tiene sitio para cierta cantidad de objetos con modelo. Si se llena,
+// los siguientes nacen sin él. Los trampolines leían el modelo sin comprobarlo y el juego se
+// cerraba (Sunset.exe+0x5B3480). La función no devuelve nada: sin modelo, no hacemos nada.
+constexpr uint32_t kTrampolineStartRva = 0x5B3470;
+constexpr uint32_t kTrampolineStartResumeRva = 0x5B3478;
+constexpr std::array<uint8_t, 8> kTrampolineStartExpected{
+    0x48, 0x83, 0xEC, 0x28,  // sub rsp, 0x28
+    0x48, 0x8B, 0x41, 0x08,  // mov rax, [rcx+8]  (el actor)
+};
+
+std::vector<uint8_t> BuildTrampolineStartFix(uintptr_t address) {
+  const uintptr_t base = address - kTrampolineStartRva;
+  std::vector<uint8_t> cave{0x48, 0x8B, 0x41, 0x08,  // mov rax, [rcx+8]
+                            0x48, 0x83, 0x38, 0x00,  // cmp qword [rax], 0  (su modelo)
+                            0x75, 0x01,              // jne: existe, seguir normal
+                            0xC3};                   // ret
+  cave.insert(cave.end(), kTrampolineStartExpected.begin(), kTrampolineStartExpected.end());
+  AppendAbsoluteJump(cave, base + kTrampolineStartResumeRva);
+  return InstallCave(address, kTrampolineStartExpected.size(), cave);
+}
+
 const std::array kFixes{
     Fix{"enviar solo los trozos de misión que caben en el mensaje (+0x124CB4B)", kChunkIndexRva,
         kChunkIndexExpected, &BuildChunkIndexFix},
@@ -483,6 +504,8 @@ const std::array kFixes{
         &BuildIdleKickFix},
     Fix{"no usar una barrera de visión que no se pudo crear (+0x12B9847)", kLosBlockerRva, kLosBlockerExpected,
         &BuildLosBlockerFix},
+    Fix{"no usar un trampolín que se quedó sin modelo (+0x5B3480)", kTrampolineStartRva, kTrampolineStartExpected,
+        &BuildTrampolineStartFix},
 };
 
 constexpr int kCryptoCheckTicks = 20;  // Unos 10 s.

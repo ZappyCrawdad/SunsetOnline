@@ -49,6 +49,7 @@ constexpr uintptr_t kLoaderRva = 0x3ADEF80;
 constexpr size_t kLoaderStepOffset = 0x1833C;
 constexpr uint32_t kLoaderInWorld = 19;
 constexpr size_t kZoneMapOffset = 0x18088;
+constexpr size_t kLoadedZonesOffset = 0x18094;  // Las que ya tiene, una marca por zona.
 
 // ZoneAt(mapa, posición): la zona más cercana a ese punto, o nullptr.
 constexpr uintptr_t kZoneAtRva = 0x1258F90;
@@ -80,7 +81,7 @@ constexpr size_t kActorNameOffset = 0x98;
 constexpr size_t kActorNameSize = 64;
 
 constexpr int kMaxZones = 1024;
-constexpr int kMaxAllyZones = 8;   // Cada zona ocupa memoria.
+constexpr int kMaxAllyZones = 4;
 constexpr float kLookAhead = 40.0F;  // Metros. Lo que tiene cerca se carga antes de que llegue.
 constexpr auto kFindInterval = 500ms;
 
@@ -104,7 +105,16 @@ constexpr uintptr_t kRespawnListRva = 0x39CE520;
 constexpr size_t kCheckpointTableOffset = 0x17400;
 constexpr uintptr_t kFindCheckpointRva = 0x287440;  // (tabla, punto) -> posición, o nullptr.
 
-constexpr int kMaxGuestZones = 16;  // Entre todos los invitados, las más cercanas primero.
+// El juego tiene sitio para 151552 objetos en total. Con las 7 u 8 zonas que carga un jugador
+// solo usa el 60 %. Con 19 se llenó: los objetos nuevos no se crearon y el juego se cerró.
+constexpr uintptr_t kObjectLimitRva = 0x4278760;
+constexpr uintptr_t kObjectCountRva = 0x4278764;
+constexpr uint64_t kMaxObjectPercent = 80;  // A partir de aquí no se cargan más zonas para los invitados.
+constexpr int kMaxTotalZones = 12;
+constexpr int kMinGuestZones = 2;  // Aunque el anfitrión ya use muchas: la que pisa el invitado y otra.
+
+// Las que ya están cargadas cuentan como un poco más cercanas, para no cambiarlas sin parar.
+constexpr float kLoadedPreference = 0.7F;
 
 struct Ally {
   uint32_t ref;
@@ -131,14 +141,25 @@ std::vector<Ally> g_allies;
 std::pair<int, int> g_lastExtra{};
 Clock::time_point g_nextFind{};
 
+template <class T>
+T Global(uintptr_t rva) {
+  return *reinterpret_cast<const T*>(g_base + rva);
+}
+
+bool IsRoomForMoreZones() {
+  return Global<uint32_t>(kObjectCountRva) * uint64_t{100} < Global<uint32_t>(kObjectLimitRva) * kMaxObjectPercent;
+}
+
 // Pide las zonas que el juego cargaría si el anfitrión estuviera donde está cada jugador.
-// El juego ya evita cargar y descargar la misma zona sin parar cuando alguien camina por el borde.
+// No caben todas: van primero las más cercanas a un jugador.
 int AddZonesAroundPlayers(void* loader, uint32_t* wanted) {
   std::vector<guest_world::Position> players;
   {
     std::lock_guard lock(g_playersMutex);
     players = g_players;
   }
+  const auto* loaded = reinterpret_cast<const uint32_t*>(static_cast<const uint8_t*>(loader) + kLoadedZonesOffset);
+  const bool roomForMore = IsRoomForMoreZones();
   std::vector<std::pair<float, int>> missing;  // (distancia al jugador, zona)
   for (const auto& place : players) {
     std::array<uint32_t, kMaxZones / 32> around{};
@@ -147,15 +168,21 @@ int AddZonesAroundPlayers(void* loader, uint32_t* wanted) {
       continue;
     }
     for (int zone = 0; zone < kMaxZones; ++zone) {
-      if (around[WordOf(zone)] & ~wanted[WordOf(zone)] & BitOf(zone)) {
-        missing.emplace_back(distances[static_cast<size_t>(zone)], zone);
+      const bool isLoaded = loaded[WordOf(zone)] & BitOf(zone);
+      if ((around[WordOf(zone)] & ~wanted[WordOf(zone)] & BitOf(zone)) && (isLoaded || roomForMore)) {
+        missing.emplace_back(distances[static_cast<size_t>(zone)] * (isLoaded ? kLoadedPreference : 1.0F), zone);
       }
     }
   }
   std::ranges::sort(missing);
+  int total = 0;
+  for (size_t i = 0; i < kMaxZones / 32; ++i) {
+    total += std::popcount(wanted[i]);
+  }
+  const int limit = std::max(kMaxTotalZones - total, kMinGuestZones);
   int added = 0;
   for (const auto& [distance, zone] : missing) {
-    if (added < kMaxGuestZones && !(wanted[WordOf(zone)] & BitOf(zone))) {
+    if (added < limit && !(wanted[WordOf(zone)] & BitOf(zone))) {
       wanted[WordOf(zone)] |= BitOf(zone);
       ++added;
     }
@@ -180,11 +207,6 @@ bool ChooseZonesDetour(void* loader, uint32_t* wanted, float* distances, const f
     g_extraForPlayers.store(AddZonesAroundPlayers(loader, wanted), std::memory_order_relaxed);
   }
   return chosen;
-}
-
-template <class T>
-T Global(uintptr_t rva) {
-  return *reinterpret_cast<const T*>(g_base + rva);
 }
 
 template <class Fn>
@@ -352,7 +374,8 @@ void ReportExtraZones() {
   const std::pair extra{g_extraForPlayers.load(std::memory_order_relaxed), g_extraForAllies.load(std::memory_order_relaxed)};
   if (extra != g_lastExtra) {
     g_lastExtra = extra;
-    log::Info("[Zonas] Mantengo cargadas de más: {} por los invitados y {} por los aliados y el punto de reaparición", extra.first, extra.second);
+    log::Info("[Zonas] Mantengo cargadas de más: {} por los invitados y {} por los aliados y el punto de reaparición | objetos: {} de {}",
+              extra.first, extra.second, Global<uint32_t>(kObjectCountRva), Global<uint32_t>(kObjectLimitRva));
   }
 }
 

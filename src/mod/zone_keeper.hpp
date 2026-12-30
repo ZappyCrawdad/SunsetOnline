@@ -15,6 +15,7 @@
 //
 // Solución: el anfitrión también carga las zonas alrededor de cada invitado (siempre) y, en
 // Chaos Squad, las de cada aliado de la misión y la del punto donde se reaparece.
+// El juego no tiene sitio para muchas a la vez, así que hay un límite: van las más cercanas.
 
 #include <cstdint>
 
