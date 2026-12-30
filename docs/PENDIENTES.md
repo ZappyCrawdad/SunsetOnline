@@ -1,6 +1,6 @@
 # Pendientes
 
-Actualizado con la versión 0.96.9.
+Actualizado con la versión 0.97.0.
 
 ## Por programar
 
@@ -47,6 +47,7 @@ Actualizado con la versión 0.96.9.
 - [ ] "Escort the Scouts" (distrito 2): que los exploradores no desaparezcan (0.96.8, `ally_keeper.cpp`). El arreglo actúa en el
   **anfitrión**: esa PC debe tener la versión nueva. Prueba: que el anfitrión se adelante bastante a la escolta. La causa salió de leer
   el código, falta confirmarla jugando; si pasa otra vez, el registro del anfitrión lo cuenta en las líneas `[Aliados]`.
+- [ ] Salir de la partida del anfitrión y volver a unirse con otra invitación, sin cerrar el juego (0.97.0).
 - [ ] Ctrl + F8 (anfitrión, 2 segundos) da por fallida una misión atorada y la ronda sigue (0.96.6).
 - [ ] Recolectar puntos: ¿cuentan los que recoge la PC 2? (el log del anfitrión lo apunta con `[Recolectar]`).
 - [ ] Estructura que hay que destruir: ¿baja su vida con los dos jugadores?

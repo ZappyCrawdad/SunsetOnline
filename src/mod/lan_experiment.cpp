@@ -8,6 +8,7 @@
 
 #include "game/game_info.hpp"
 #include "game/net_info.hpp"
+#include "game/session.hpp"
 #include "mod/lan_host.hpp"
 #include "mod/room_finder.hpp"
 
@@ -48,6 +49,10 @@ bool LanExperiment::IsRightMoment() {
     }
     if (!game::IsCurrentMode(exe_, game::GameMode::Gameplay)) {
       log::Info("[LAN] Ctrl + F9: entra primero a la partida y vuelve a pulsarlo");
+      return false;
+    }
+    if (!game::session::PlayingAlone(exe_.base)) {
+      log::Info("[LAN] Ctrl + F9: ya estás en la partida de otro jugador");
       return false;
     }
     log::Info("[LAN] Ctrl + F9: buscando partidas para unirme...");
@@ -111,7 +116,8 @@ void LanExperiment::Tick() {
       if (JoinsFromGameplay(role_) && room_finder::FirstRoom()) {
         log::Info("[LAN] Ya estoy en mi propio mundo; ahora me uno a la partida encontrada...");
         JoinFoundRoomFromGameplay();
-        GoTo(Step::Done);
+        // Si sale de esa partida, puede volver a unirse más tarde.
+        GoTo(role_ == LanRole::JoinOnKey ? Step::WaitForMoment : Step::Done);
         return;
       }
       if (room_finder::Finished() || TimeInStep(kSearchGiveUp)) {

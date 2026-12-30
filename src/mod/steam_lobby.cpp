@@ -2,6 +2,7 @@
 
 #include "core/log.hpp"
 #include "game/net_info.hpp"
+#include "game/session.hpp"
 #include "game/steam.hpp"
 #include "game/steam_lobby_api.hpp"
 #include "mod/lan_experiment.hpp"
@@ -210,7 +211,8 @@ void Tick() {
     g_hosts = hosts;
   }
 
-  if (const uint64_t wanted = g_wantedLobby.exchange(0); wanted != 0 && g_call == 0) {
+  // Con una llamada a medias, la invitación espera su turno.
+  if (const uint64_t wanted = g_call == 0 ? g_wantedLobby.exchange(0) : 0; wanted != 0) {
     if (g_hosts) {
       log::Warn("[Steam] Esta PC es anfitrión. Para unirte a otro, elige INVITADO en el menú principal y acepta otra vez la invitación");
     } else if (wanted != g_lobby) {
@@ -218,6 +220,12 @@ void Tick() {
       log::Info("[Steam] Entrando a la sala de Steam...");
       g_call = api::JoinLobby(wanted);
       g_callIsJoin = true;
+    } else if (!game::session::PlayingAlone(g_exe.base)) {
+      log::Info("[Steam] Ya estás en la partida de esa sala");
+    } else {
+      // Saliste de la partida, pero no de la sala: solo falta volver a unirse.
+      log::Info("[Steam] Ya estaba en esa sala; me uno otra vez a la partida");
+      g_joinAt = Clock::now() + kJoinDelay;
     }
   }
 
