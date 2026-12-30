@@ -32,6 +32,10 @@ recupera **Chaos Squad** (Pelotón Caos), el modo cooperativo que la versión de
     <td width="50%"><img src="docs/img/captura_grupo.webp" alt="Dos personajes con ropa y peinado distintos, uno junto al otro"><br><b>Tu propio personaje.</b> Cada jugador entra con el suyo y con su ropa.</td>
     <td width="50%"><img src="docs/img/captura_puntuacion.webp" alt="Tabla de puntuación de Pelotón Caos con tres jugadores"><br><b>Chaos Squad.</b> La puntuación al terminar una misión.</td>
   </tr>
+  <tr>
+    <td width="50%"><img src="docs/img/captura_sala.webp" alt="Sala de Pelotón Caos con la lista de distritos y de jugadores"><br><b>La sala de Chaos Squad.</b> Aquí el anfitrión elige el distrito e invita a sus amigos.</td>
+    <td width="50%"><img src="docs/img/captura_votacion.webp" alt="Votación entre dos misiones de Pelotón Caos"><br><b>Votación.</b> El grupo elige la siguiente misión.</td>
+  </tr>
 </table>
 
 En las capturas cambiamos los nombres de los jugadores.
