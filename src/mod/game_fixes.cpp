@@ -469,6 +469,34 @@ std::vector<uint8_t> BuildTrampolineStartFix(uintptr_t address) {
   return InstallCave(address, kTrampolineStartExpected.size(), cave);
 }
 
+// Fixes 19 a 21: algunos objetos cambian de color o de material al aparecer. Si al invitado le
+// llega uno cuyo modelo no se pudo crear, el juego lo leía sin comprobarlo y se cerraba
+// (Sunset.exe+0x1916AE0). Las tres funciones reciben el componente en rcx, con su actor en +8,
+// y nadie usa su respuesta: sin un modelo listo no hay nada que pintar.
+constexpr uint32_t kRandomMaterialRva = 0x1253610;
+constexpr uint32_t kReplaceMaterialRva = 0x124E450;
+constexpr uint32_t kApplyMaterialsRva = 0x124F6B0;
+constexpr std::array<uint8_t, 5> kRandomMaterialExpected{0x48, 0x89, 0x5C, 0x24, 0x20};   // mov [rsp+0x20], rbx
+constexpr std::array<uint8_t, 5> kReplaceMaterialExpected{0x48, 0x89, 0x5C, 0x24, 0x18};  // mov [rsp+0x18], rbx
+constexpr std::array<uint8_t, 5> kApplyMaterialsExpected{0x44, 0x89, 0x4C, 0x24, 0x20};   // mov [rsp+0x20], r9d
+
+template <const auto& kExpected>
+std::vector<uint8_t> BuildNeedsModelFix(uintptr_t address) {
+  std::vector<uint8_t> cave{0x48, 0x8B, 0x41, 0x08,                          // mov rax, [rcx+8]  (el actor)
+                            0x48, 0x8B, 0x00,                                // mov rax, [rax]  (su modelo)
+                            0x48, 0x85, 0xC0,                                // test rax, rax
+                            0x74, 0x11,                                      // jz: no hay, salir
+                            0x66, 0x83, 0x78, 0x70, 0x00,                    // cmp word [rax+0x70], 0
+                            0x75, 0x0A,                                      // jne: es de otra clase, salir
+                            0x48, 0x83, 0xB8, 0x80, 0x00, 0x00, 0x00, 0x00,  // cmp qword [rax+0x80], 0
+                            0x75, 0x03,                                      // jne: ya cargó, seguir normal
+                            0x31, 0xC0,                                      // xor eax, eax
+                            0xC3};                                           // ret
+  cave.insert(cave.end(), kExpected.begin(), kExpected.end());
+  AppendAbsoluteJump(cave, address + kExpected.size());
+  return InstallCave(address, kExpected.size(), cave);
+}
+
 const std::array kFixes{
     Fix{"enviar solo los trozos de misión que caben en el mensaje (+0x124CB4B)", kChunkIndexRva,
         kChunkIndexExpected, &BuildChunkIndexFix},
@@ -506,6 +534,12 @@ const std::array kFixes{
         &BuildLosBlockerFix},
     Fix{"no usar un trampolín que se quedó sin modelo (+0x5B3480)", kTrampolineStartRva, kTrampolineStartExpected,
         &BuildTrampolineStartFix},
+    Fix{"no elegir el color de un objeto sin modelo, que cerraba al invitado (+0x1253610)", kRandomMaterialRva,
+        kRandomMaterialExpected, &BuildNeedsModelFix<kRandomMaterialExpected>},
+    Fix{"no cambiar el material de un objeto sin modelo (+0x124E450)", kReplaceMaterialRva, kReplaceMaterialExpected,
+        &BuildNeedsModelFix<kReplaceMaterialExpected>},
+    Fix{"no aplicar materiales a un objeto sin modelo (+0x124F6B0)", kApplyMaterialsRva, kApplyMaterialsExpected,
+        &BuildNeedsModelFix<kApplyMaterialsExpected>},
 };
 
 constexpr int kCryptoCheckTicks = 20;  // Unos 10 s.
