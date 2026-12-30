@@ -23,6 +23,18 @@ inline constexpr uintptr_t kActorTableRva = 0x316BD50;
 inline constexpr uintptr_t kFindActorRva = 0x1290530;
 inline constexpr uintptr_t kActorPositionRva = 0x1CE1C0;
 
+// Recorre solo los de esta PC.
+inline constexpr uintptr_t kBeginLocalRva = 0x12A9030;
+inline constexpr uintptr_t kIsLocalValidRva = 0x12A91B0;
+
+// El número del jugador de esta PC, o 0 si todavía no hay.
+inline uint32_t LocalHandle(uintptr_t exeBase) {
+  Iterator it{};
+  reinterpret_cast<void* (*)(void*, Iterator*)>(exeBase + kBeginLocalRva)(
+      reinterpret_cast<void*>(exeBase + session::kPlayerListRva), &it);
+  return reinterpret_cast<bool (*)(Iterator*)>(exeBase + kIsLocalValidRva)(&it) ? it.handle : 0;
+}
+
 // Llama a fn(número del jugador, posición) con cada uno. La posición es nullptr si
 // todavía no tiene personaje, por ejemplo mientras carga la ciudad.
 template <class Fn>

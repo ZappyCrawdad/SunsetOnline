@@ -19,6 +19,7 @@ recupera **Chaos Squad** (Pelotón Caos), el modo cooperativo que la versión de
 - **Jugar Chaos Squad:** misiones, puntuación, votación y Defensa Nocturna, desde el menú principal o el de pausa.
 - **Conservar tu progreso:** cada jugador guarda su personaje, su dinero y sus compras en su propia PC.
 - **Viajar por separado:** el viaje rápido mueve solo a quien lo usa.
+- **Ver a tu grupo en el mapa:** cada jugador sale en el minimapa y con una flecha de color en el mapa de la pausa.
 
 ## Estado
 

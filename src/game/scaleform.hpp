@@ -25,6 +25,7 @@ struct Value {
   static constexpr uint32_t kTypeMask = 0x8F;
   static constexpr uint32_t kBool = 2;
   static constexpr uint32_t kInt = 3;
+  static constexpr uint32_t kNumber = 5;
   static constexpr uint32_t kString = 6;
   static constexpr uint32_t kManaged = 0x40;  // El texto lo administra Flash: hay un puntero más.
 

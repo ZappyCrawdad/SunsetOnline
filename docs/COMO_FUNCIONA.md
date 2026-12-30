@@ -82,6 +82,14 @@ aparte de su propia partida.
 - **Viaje rápido (`fast_travel.cpp`).** El original vuelve a cargar la ciudad para todos. En grupo, el mod mueve solo al personaje de quien
   viajó, sin cancelar la misión en marcha.
 
+## Los jugadores en el mapa
+
+`player_map.cpp` los enseña en los dos mapas, y `player_icons_patch.cpp` cambia sus dibujos en memoria.
+
+- **Minimapa.** El juego ya dibuja a los demás con un punto, pero lo quita a más de 107 metros. El mod lo deja en el borde del círculo.
+- **Mapa de la pausa.** El juego manda la posición de todos, pero el menú solo tiene una flecha, la de esta PC. El mod agrega ocho flechas
+  de colores y las mueve con la misma función del menú, 10 veces por segundo. El color depende del orden en la lista de jugadores.
+
 ## Chaos Squad
 
 El juego decide el tipo de partida en `ModeLobby_StartGame` (0 = campaña, 1 = Chaos Squad). En PC esa función todavía sabe arrancar

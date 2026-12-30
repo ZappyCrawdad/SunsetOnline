@@ -10,6 +10,7 @@
 #include "core/winsock_spy.hpp"
 #include "game/steam_lobby_api.hpp"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -133,13 +134,15 @@ uint16_t LocalPort(SOCKET s) {
   return getsockname(s, reinterpret_cast<sockaddr*>(&a), &len) == 0 ? ntohs(a.sin_port) : 0;
 }
 
+// Dos casas distintas pueden tener la misma IP local (casi todas usan 192.168.1.x), así
+// que la IP del túnel manda sobre la real, y la nuestra nunca es la de otro.
 const PeerInfo* PeerByIp(uint32_t ip) {
-  for (const PeerInfo& p : g_peers) {
-    if (ip == p.fakeIp || (p.realIp != 0 && ip == p.realIp)) {
-      return &p;
-    }
+  const auto byFake = std::ranges::find(g_peers, ip, &PeerInfo::fakeIp);
+  if (byFake != g_peers.end()) {
+    return &*byFake;
   }
-  return nullptr;
+  const auto byReal = std::ranges::find(g_peers, ip, &PeerInfo::realIp);
+  return ip != 0 && ip != g_myReal && byReal != g_peers.end() ? &*byReal : nullptr;
 }
 
 const PeerInfo* PeerById(uint64_t id) {
@@ -577,7 +580,7 @@ void SetPeers(uint64_t mySteamId, uint32_t myRealIp, const std::vector<Peer>& pe
   g_myFake = FakeIpFor(mySteamId);
   std::vector<PeerInfo> next;
   for (const Peer& p : peers) {
-    next.push_back({p.steamId, p.realIp == myRealIp ? 0u : p.realIp, FakeIpFor(p.steamId)});
+    next.push_back({p.steamId, p.realIp, FakeIpFor(p.steamId)});
   }
   // Quien ya no está: cerramos sus conexiones.
   for (const PeerInfo& old : g_peers) {

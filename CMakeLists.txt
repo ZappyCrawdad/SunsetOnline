@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(SunsetOnline VERSION 0.98.2 LANGUAGES CXX)
+project(SunsetOnline VERSION 0.98.3 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -47,6 +47,7 @@ add_library(SunsetOnline SHARED
   src/mod/guest_exit.cpp
   src/mod/city_sync.cpp
   src/mod/guest_world.cpp
+  src/mod/player_map.cpp
   src/mod/mission_rescue.cpp
   src/mod/people_watch.cpp
   src/mod/wardrobe_watch.cpp
@@ -72,6 +73,7 @@ add_library(SunsetOnline SHARED
   src/game/title_menu_patch.cpp
   src/game/pause_menu_patch.cpp
   src/game/riot_menu_patch.cpp
+  src/game/player_icons_patch.cpp
   src/mod/menu_texts.cpp
   src/mod/player_identity.cpp
   src/game/steam.cpp
