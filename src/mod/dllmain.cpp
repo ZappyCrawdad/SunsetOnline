@@ -26,6 +26,7 @@
 #include "mod/people_watch.hpp"
 #include "mod/guest_world.hpp"
 #include "mod/hero_look.hpp"
+#include "mod/leave_watch.hpp"
 #include "mod/message_queues.hpp"
 #include "mod/own_saves.hpp"
 #include "mod/save_keeper.hpp"
@@ -276,6 +277,7 @@ DWORD WINAPI ModMain(LPVOID self) {
   so::guest_exit::Init(exe->base);
   so::guest_world::Init(*exe);
   so::hero_look::Init(exe->base);
+  so::leave_watch::Init(exe->base);
   so::message_queues::Init(exe->base);
   so::people_watch::Init(exe->base);
   so::save_keeper::Init(*exe, dir);
@@ -355,6 +357,7 @@ DWORD WINAPI ModMain(LPVOID self) {
       so::guest_exit::Tick();
       so::guest_world::Tick();
       so::hero_look::Tick();
+      so::leave_watch::Tick();
       so::message_queues::Tick();
       so::people_watch::Tick();
     }

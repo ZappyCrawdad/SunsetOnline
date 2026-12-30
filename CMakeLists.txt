@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(SunsetOnline VERSION 0.96.8 LANGUAGES CXX)
+project(SunsetOnline VERSION 0.96.9 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -41,6 +41,7 @@ add_library(SunsetOnline SHARED
   src/mod/challenge_loading.cpp
   src/mod/cinematic_sync.cpp
   src/mod/cinematic_watch.cpp
+  src/mod/leave_watch.cpp
   src/mod/message_queues.cpp
   src/mod/frame_events.cpp
   src/mod/guest_exit.cpp

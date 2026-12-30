@@ -1,6 +1,6 @@
 # Pendientes
 
-Actualizado con la versión 0.96.8.
+Actualizado con la versión 0.96.9.
 
 ## Por programar
 
@@ -21,6 +21,9 @@ Actualizado con la versión 0.96.8.
   no se pudo crear, lo quitó el anfitrión o esta PC descargó su zona. No hace falta el registro del anfitrión. Dato: el juego
   ata cada personaje a una zona de la ciudad y solo existe en las PCs que la tienen cargada.
   Sospecha: si el invitado se aleja del anfitrión, el anfitrión no tiene cargada esa zona y ahí no hay nadie.
+- [ ] El anfitrión (PC 2) salió solo de Chaos Squad a la campaña en plena misión y sacó al invitado (29 dic, 18:39, con la 0.96.1).
+  Sospecha: la cabina de fotos, que en Chaos Squad ofrece volver a la campaña (0x5A30E0). Desde la 0.96.9 el registro del
+  anfitrión dice quién cerró la partida (líneas `[Partida]`, `leave_watch.cpp`).
 - [ ] Más de 2 jugadores: nunca se ha intentado.
 - [ ] Misiones de los DLC en grupo.
 - [ ] Posible cierre del invitado si el anfitrión tiene más de 64 misiones completadas (Reborn lo arregló).
