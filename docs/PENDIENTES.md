@@ -44,7 +44,7 @@ Actualizado con la versión 0.97.5.
 - [ ] "Escort the Scouts" (distrito 2): que los exploradores no desaparezcan (0.97.5, `zone_keeper.cpp`; antes no los detectaba). El arreglo actúa en el
   **anfitrión**: esa PC debe tener la versión nueva. Prueba: que el anfitrión se adelante bastante a la escolta. La causa salió de leer
   el código, falta confirmarla jugando; si pasa otra vez, el registro del anfitrión lo cuenta en las líneas `[Aliados]`.
-- [ ] Exploradores sin cuerpo (visto en "Defend the Garage", distrito 2, 29 dic): sin causa todavía. Repetir esa misión con la 0.97.5 en las
+- [ ] Exploradores sin cuerpo (visto en "Defend the Garage", distrito 2, 29 dic, en la PC 1 como invitada; en la PC 2, anfitriona, no se miró): sin causa todavía. Repetir esa misión con la 0.97.5 en las
   dos PCs, anotar en cuál se ven mal y comparar las líneas `[Ropa]` de los dos registros. En esta misión no caminan: defienden el garaje.
 - [ ] Morir en Chaos Squad con los dos dentro (0.97.2): si muere uno, la misión sigue; si mueren los dos a la vez, fracasa (es la
   regla original). Morir mientras el otro aún carga ya no la hace fracasar.

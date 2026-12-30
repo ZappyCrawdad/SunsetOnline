@@ -1,0 +1,121 @@
+# Cómo funciona SunsetOnline
+
+Este documento explica las partes del mod y lo que sabemos del juego. Los cambios de cada versión están en
+[Releases](https://github.com/ZappyCrawdad/SunsetOnline/releases), y lo que falta, en [PENDIENTES.md](PENDIENTES.md).
+
+## Las piezas
+
+```
+Sunset.exe ──carga──> XInput9_1_0.dll (nuestro cargador) ──carga──> SunsetOnline.dll (el mod)
+                          │
+                          └── reenvía el mando a la XInput real de Windows
+```
+
+| Carpeta | Qué hay |
+| --- | --- |
+| `src/loader/` | El cargador. Se hace pasar por `XInput9_1_0.dll`. Casi nunca cambia. |
+| `src/core/` | Piezas reutilizables que no saben nada del juego: log, configuración, lectura de memoria, crashes y ganchos. |
+| `src/game/` | Lo que sabemos de Sunset.exe: versión soportada y direcciones principales. |
+| `src/mod/` | El punto de entrada del mod y cada función, en su propio archivo. |
+
+El exe viene cifrado y se descifra al abrirse: `code_gate.cpp` espera a que termine antes de cambiar nada. Si el juego se actualiza, el mod
+detecta que la versión es otra y no hace nada hasta que se actualicen las direcciones.
+
+`game_fixes.cpp` corrige errores del propio juego que solo aparecen en red. Si el juego se congela, `hang_watcher.cpp` escribe en el
+registro dónde está cada hilo (también con Ctrl + F12).
+
+## Ajustes
+
+`SunsetOnline.ini` explica cada opción. La principal es `lan_role`, el papel de la PC:
+
+| `lan_role` | Qué hace |
+| --- | --- |
+| 0 | Nada |
+| 1 | En el menú principal, busca partidas en la red local |
+| 2 | **Anfitrión.** Crea una partida de red cuando el juego hospeda |
+| 3 | (Pruebas) Se une a la primera partida que encuentra al arrancar |
+| 4 | (Pruebas) Carga su mundo y después se une a la primera partida que encuentra |
+| 5 | **Invitado.** Juega solo hasta aceptar una invitación o pulsar Ctrl + F9 |
+
+Entre 2 y 5 se cambia en el menú principal. 3 y 4 piden `union_automatica=1`. Si abres dos copias del juego en la misma PC, la segunda usa
+`lan_role_2` y escribe `SunsetOnline_2.log`.
+
+En `commandline.txt` hace falta `-cryptography none` porque el cifrado de fábrica usa una clave del servicio en línea, que ya no existe.
+
+## Conexión
+
+**Steam (`steam_lobby.cpp`, `steam_tunnel.cpp`).** El juego solo sabe jugar en red local. El mod le da a cada jugador de la sala una IP
+inventada (10.77.x.y) y manda por Steam lo que el juego le envía. Por eso no hace falta abrir puertos.
+
+**Cambiar de papel (`lan_role.cpp`, `lan_host.cpp`).** Cierra la sesión de red del menú y repite el paso que la crea.
+
+**Entrar con la partida avanzada (`guest_world.cpp`).** El anfitrión manda su posición por la sala de Steam, y el invitado carga la ciudad
+alrededor de él. Si una parte no llega, la vuelve a pedir y, al final, entra sin ella. En red local no viaja la posición.
+
+**Salir como invitado (`guest_exit.cpp`).** El juego solo cierra la partida si eres el anfitrión. El mod hace que el invitado abandone la
+sesión sin afectar a los demás.
+
+**Nombres y perfiles (`player_identity.cpp`).** Cada PC se presenta con su nombre de Steam y su SteamID.
+
+## Que todos vean lo mismo
+
+- **Zonas de la ciudad (`zone_keeper.cpp`).** La ciudad se carga por zonas, y cada personaje existe solo donde su zona está cargada. Un
+  invitado no puede activar una zona que el anfitrión no tiene. Por eso el anfitrión carga también las zonas cercanas a los invitados, a los
+  aliados de la misión y al punto donde se reaparece. Hay un límite de 12 zonas, porque el juego tiene sitio para 151552 objetos en total.
+- **Objetos (`city_sync.cpp`).** Los guiones que ponen o quitan cosas corren solo en el anfitrión, que manda la lista de cambios a los
+  demás por la sala de Steam. Los objetos que un guion mueve o anima todavía no viajan.
+- **Personajes de las escenas (`scene_cast.cpp`).** El juego decía quién hace cada papel con un número que solo vale en una PC. El mod usa
+  uno que vale en todas.
+- **Escenas y personas (`cinematic_sync.cpp`, `message_queues.cpp`).** Una escena espera a que cargue su parte de la ciudad, y las colas
+  donde el anfitrión cuenta qué hay en ella son más grandes, para que no se pierdan mensajes.
+- **Diagnóstico (`people_watch.cpp`, `wardrobe_watch.cpp`).** Solo escriben en el registro: por qué falta un personaje en el invitado
+  (`[Personas]`) y qué ropa tiene cada aliado (`[Ropa]`).
+
+## Campaña en grupo
+
+En Xbox la campaña era de un jugador y el cooperativo era Chaos Squad. Aun así, el juego trae lo necesario para compartir
+misiones: cuando alguien se une, el anfitrión le manda cuáles están completadas y cuáles en curso, y el invitado las guarda en una lista
+aparte de su propia partida.
+
+- **Pantallas en negro (`black_screen.cpp`, `challenge_loading.cpp`).** Las tareas y los desafíos tapan la pantalla de todos, pero solo la
+  destapan en la PC de quien los abrió. El mod la quita en las demás.
+- **Viaje rápido (`fast_travel.cpp`).** El original vuelve a cargar la ciudad para todos. En grupo, el mod mueve solo al personaje de quien
+  viajó, sin cancelar la misión en marcha.
+
+## Chaos Squad
+
+El juego decide el tipo de partida en `ModeLobby_StartGame` (0 = campaña, 1 = Chaos Squad). En PC esa función todavía sabe arrancar
+Chaos Squad, pero se quitaron el menú y las cabinas que lo hacían en Xbox.
+
+- **La ronda.** La dirige `GameManagerRiotSquad`. Necesita saber qué distrito usar, un dato que en Xbox daba el emparejamiento. El mod lo
+  llena como lo hace la opción `-area` del propio juego.
+- **Menús.** `title_menu.cpp` agrega las opciones del menú principal y `chaos_tab.cpp` la pestaña de la pausa. Los menús son archivos de
+  Flash: el mod le da al juego una copia modificada en memoria, sin tocar sus archivos. `chaos_squad_fondo.bc7` es una imagen
+  opcional para la pestaña, creada con `tools/make_background.py`.
+- **Cambio de modo (`mode_switch.cpp`).** Pasa de la campaña a Chaos Squad, y al revés, detrás de la pantalla de carga.
+- **Misiones (`mission_world.cpp`, `campaign_guard.cpp`).** Los dos modos comparten el archivo de guardado. El mod reinicia las misiones de
+  Chaos Squad al empezar una ronda y protege el estado de las de la campaña.
+- **Personaje (`hero_look.cpp`).** El juego tiene una ficha para cada modo, y la de Chaos Squad empieza vacía. El mod le copia el cuerpo de
+  tu campaña.
+- **Morir (`solo_rules.cpp`).** En grupo, la misión fracasa si todos caen a la vez, como en el original. En solitario, morir no la hace
+  fracasar.
+- **Inactividad.** El juego expulsaba al jugador a los 5 minutos y 10 segundos. Está desactivado.
+- **Misión atorada (`mission_rescue.cpp`).** Las misiones no tienen un límite de tiempo general. Ctrl + F8 da por fallida la actual.
+- **Scavenger Scramble.** Son 5 rondas que piden el 60, 65, 75, 80 y 85 % de los puntos. La primera dura 90 segundos, y cada una de las
+  siguientes, el tiempo que sobró más 30.
+
+## Partidas guardadas
+
+El mod usa tu partida normal, la misma que sin el mod.
+
+- **Protección (`save_keeper.cpp`).** Al guardar, el juego borra el archivo anterior, y si guarda dos veces en el mismo segundo puede borrar
+  el nuevo. El mod mueve lo borrado a `SunsetOnline_partidas` (las últimas 40) y nunca deja borrar la última partida completa. Por eso,
+  borrar tu única partida desde el menú del juego no tiene efecto.
+- **Progreso en grupo (`session_saver.cpp`).** Pide un guardado cada 3 minutos si eres invitado o estás en Chaos Squad.
+- **Desarrollo (`own_saves.cpp`).** Con `carpeta_propia=1`, la copia de pruebas guarda aparte, en `SunsetOnline_perfil`. La primera vez copia
+  ahí tus partidas, y la normal solo se lee.
+
+## Preparar una versión
+
+`tools/make_guest_package.sh` arma el `.zip` con los archivos, los ajustes de invitado y las instrucciones. Cada versión se publica en
+[Releases](https://github.com/ZappyCrawdad/SunsetOnline/releases) con su lista de cambios.
