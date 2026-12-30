@@ -121,8 +121,9 @@ void PlayFromLobby() {
   Continue(TitleMenu());
 }
 
-// Al aceptar una invitación en el menú principal, enseña la sala en la que está el anfitrión.
-void OpenLobbyForInvite() {
+// Al aceptar una invitación, el menú principal sigue al anfitrión: abre la sala de Pelotón Caos
+// o, si él ya juega la campaña, entra a la nuestra (desde ahí el mod se une a la suya).
+void FollowInvite() {
   if (!WaitingForPlayer()) {
     g_waitingSince.reset();
     return;
@@ -130,8 +131,21 @@ void OpenLobbyForInvite() {
   if (!g_waitingSince) {
     g_waitingSince = Clock::now();
   }
-  if (!steam_lobby::InviteWaiting() || steam_lobby::HostChaosStage() == steam_lobby::HostStage::None ||
-      !chaos_lobby::Ready() || chaos_session::SwitchPending() || Clock::now() - *g_waitingSince < kIntroTime) {
+  const steam_lobby::HostStage host = steam_lobby::HostChaosStage();
+  if (!steam_lobby::InviteWaiting() || host == steam_lobby::HostStage::None || chaos_lobby::IsOpen() ||
+      chaos_session::SwitchPending() || Clock::now() - *g_waitingSince < kIntroTime) {
+    return;
+  }
+  if (host == steam_lobby::HostStage::Campaign) {
+    if (g_originalProcessCommand) {
+      steam_lobby::TakeInvite();
+      log::Info("[Menú] El anfitrión juega la campaña; entro para unirme a él");
+      chaos_session::CancelRequest();
+      Continue(TitleMenu());
+    }
+    return;
+  }
+  if (!chaos_lobby::Ready()) {
     return;
   }
   steam_lobby::TakeInvite();
@@ -173,7 +187,7 @@ void Init(uintptr_t exeBase) {
   menu_texts::Register(std::string(kLobbyOption.textKey), &LobbyText);
   menu_texts::Register(std::string(kRoleOption.textKey), &RoleText);
   frame_events::Subscribe(&RefreshList);
-  frame_events::Subscribe(&OpenLobbyForInvite);
+  frame_events::Subscribe(&FollowInvite);
   chaos_lobby::Init(exeBase);
 }
 

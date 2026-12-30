@@ -9,6 +9,7 @@
 #include "game/steam_lobby_api.hpp"
 #include "mod/chaos_lobby.hpp"
 #include "mod/chaos_session.hpp"
+#include "mod/guest_exit.hpp"
 #include "mod/lan_experiment.hpp"
 #include "mod/lan_host.hpp"
 #include "mod/lan_role.hpp"
@@ -42,6 +43,7 @@ constexpr const char* kIpKey = "ip";
 constexpr const char* kStageKey = "caos";  // Lo que hace el anfitrión: ver HostStage.
 constexpr const char* kStageLobby = "sala";
 constexpr const char* kStagePlaying = "jugando";
+constexpr const char* kStageCampaign = "campaña";
 
 memory::Module g_exe{};
 bool g_hosts = false;
@@ -56,7 +58,7 @@ std::atomic<bool> g_inviteWaiting{false};
 std::atomic<bool> g_inHostsLobby{false};
 std::atomic<bool> g_leaveRequested{false};
 std::atomic<bool> g_inviteWhenReady{false};  // Abrir la ventana de invitar cuando exista la sala.
-bool g_busyLogged = false;
+std::atomic<bool> g_busyHandled{false};  // Ya atendimos que la invitación llegó en plena partida.
 std::string g_sharedIp;
 std::string g_sharedStage;
 std::set<uint64_t> g_knownMembers;
@@ -108,19 +110,25 @@ bool SwitchRoleInMenu(LanRole role) {
   return true;
 }
 
-// Qué hace esta PC (anfitriona) con Pelotón Caos. Cargar cuenta como seguir en la sala.
+// Qué hace esta PC (anfitriona). Cargar Pelotón Caos cuenta como seguir en su sala.
 std::string MyStage() {
   const bool playing = game::IsCurrentMode(g_exe, game::GameMode::Gameplay);
   if (chaos_session::Active() && playing) {
     return kStagePlaying;
   }
   const bool loading = chaos_session::Active() && !InMainMenu();
-  return chaos_lobby::IsOpen() || chaos_session::Starting() || loading ? kStageLobby : "";
+  if (chaos_lobby::IsOpen() || chaos_session::Starting() || loading) {
+    return kStageLobby;
+  }
+  return playing ? kStageCampaign : "";
 }
 
 HostStage ReadHostStage() {
   const std::string stage = api::MemberData(g_lobby, api::LobbyOwner(g_lobby), kStageKey);
-  return stage == kStageLobby ? HostStage::Lobby : stage == kStagePlaying ? HostStage::Playing : HostStage::None;
+  return stage == kStageLobby      ? HostStage::Lobby
+         : stage == kStagePlaying  ? HostStage::Playing
+         : stage == kStageCampaign ? HostStage::Campaign
+                                   : HostStage::None;
 }
 
 void ShareStage() {
@@ -132,7 +140,24 @@ void ShareStage() {
   }
 }
 
-void OnJoinRequest(uint64_t lobby) { g_wantedLobby = lobby; }
+void OnJoinRequest(uint64_t lobby) {
+  g_busyHandled = false;
+  g_wantedLobby = lobby;
+}
+
+// La invitación llegó mientras esta PC juega su propia partida como anfitriona.
+void LeaveOwnGame() {
+  if (g_busyHandled || !game::IsCurrentMode(g_exe, game::GameMode::Gameplay)) {
+    return;  // Si aún carga, esperamos a que entre.
+  }
+  g_busyHandled = true;
+  if (lan_role::CanSwitch() && game::session::PlayingAlone(g_exe.base)) {
+    log::Info("[Steam] Dejo tu partida y voy al menú principal para unirte a la sala de tu amigo");
+    guest_exit::RequestMainMenu();
+  } else {
+    log::Warn("[Steam] Hay más jugadores en tu partida. Sal al menú principal y te uno a la sala de tu amigo");
+  }
+}
 
 void OnSessionRequest(uint64_t user) {
   if (steam_tunnel::IsPeer(user)) {
@@ -320,9 +345,8 @@ void Tick() {
       } else {
         // La sala nueva espera: al cambiar de papel (abajo, en la siguiente vuelta) entramos.
         g_wantedLobby = wanted;
-        if (!SwitchRoleInMenu(LanRole::JoinOnKey) && !g_busyLogged) {
-          g_busyLogged = true;
-          log::Warn("[Steam] Estás hospedando una partida. Sal al menú principal y te uno a la sala de tu amigo");
+        if (!SwitchRoleInMenu(LanRole::JoinOnKey)) {
+          LeaveOwnGame();
         }
       }
     } else if (wanted != g_lobby) {
@@ -330,7 +354,6 @@ void Tick() {
       log::Info("[Steam] Entrando a la sala de Steam...");
       g_call = api::JoinLobby(wanted);
       g_callIsJoin = true;
-      g_busyLogged = false;
     } else if (!game::session::PlayingAlone(g_exe.base)) {
       log::Info("[Steam] Ya estás en la partida de esa sala");
     } else {

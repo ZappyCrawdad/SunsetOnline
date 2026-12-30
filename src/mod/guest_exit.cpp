@@ -2,11 +2,14 @@
 
 #include "core/hook_installer.hpp"
 #include "core/log.hpp"
+#include "game/game_info.hpp"
 #include "game/session.hpp"
 #include "mod/chaos_session.hpp"
+#include "mod/frame_events.hpp"
 #include "mod/mode_switch.hpp"
 
 #include <array>
+#include <atomic>
 #include <cstddef>
 
 namespace so::guest_exit {
@@ -31,7 +34,15 @@ constexpr size_t kValueDataOffset = 0x20;
 constexpr uint32_t kValueTypeMask = 0x8F;
 constexpr uint32_t kValueTypeInt = 3;
 
+// Lo que hace esa opción por dentro, si esta PC es la anfitriona.
+constexpr uintptr_t kGetWorldStateRva = 0x125EB90;
+constexpr uintptr_t kWorldReadyRva = 0x125F410;  // (mundo): ya se puede salir de él.
+constexpr uintptr_t kEndWorldRva = 0x1260B80;    // (mundo): termina la partida.
+constexpr uintptr_t kLeavingFlagRva = 0x42ACB30;
+constexpr uintptr_t kBackToMenuFlagRva = 0x3C4653A;
+
 uintptr_t g_exeBase = 0;
+std::atomic<bool> g_menuRequested{false};
 bool g_hooked = false;
 ProcessCommandFn g_originalProcessCommand = nullptr;
 
@@ -67,9 +78,33 @@ void ProcessCommandDetour(void* menu, uint32_t command, const void* values, uint
   }
 }
 
+void OnFrame() {
+  if (!g_menuRequested || !game::IsCurrentMode({g_exeBase}, game::GameMode::Gameplay)) {
+    return;
+  }
+  void* world = reinterpret_cast<void* (*)()>(g_exeBase + kGetWorldStateRva)();
+  if (!world || !reinterpret_cast<bool (*)(void*)>(g_exeBase + kWorldReadyRva)(world)) {
+    return;  // Aún termina de entrar.
+  }
+  g_menuRequested = false;
+  if (!game::session::IsHost(g_exeBase) || !game::session::PlayingAlone(g_exeBase)) {
+    log::Info("[Salir] Ya no juegas solo; no salgo de la partida");
+    return;
+  }
+  log::Info("[Salir] Salgo de tu partida al menú principal");
+  *reinterpret_cast<uint8_t*>(g_exeBase + kLeavingFlagRva) = 1;
+  reinterpret_cast<bool (*)(void*)>(g_exeBase + kEndWorldRva)(world);
+  *reinterpret_cast<uint8_t*>(g_exeBase + kBackToMenuFlagRva) = 1;
+}
+
 }  // namespace
 
-void Init(uintptr_t exeBase) { g_exeBase = exeBase; }
+void Init(uintptr_t exeBase) {
+  g_exeBase = exeBase;
+  frame_events::Subscribe(&OnFrame);
+}
+
+void RequestMainMenu() { g_menuRequested = true; }
 
 void Tick() {
   if (!g_hooked) {

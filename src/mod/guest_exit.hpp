@@ -17,4 +17,8 @@ namespace so::guest_exit {
 void Init(uintptr_t exeBase);
 void Tick();
 
+// Sale al menú principal sin pasar por la pausa, en cuanto se pueda y solo si esta PC juega
+// sola en su propia partida. Se puede llamar desde cualquier hilo.
+void RequestMainMenu();
+
 }  // namespace so::guest_exit
