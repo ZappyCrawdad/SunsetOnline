@@ -1,7 +1,7 @@
 # Cómo funciona SunsetOnline
 
 Este documento explica las partes del mod y lo que sabemos del juego. Los cambios de cada versión están en
-[Releases](https://github.com/ZappyCrawdad/SunsetOnline/releases), y lo que falta, en [PENDIENTES.md](PENDIENTES.md).
+[Releases](https://github.com/ZappyCrawdad/SunsetOnline/releases).
 
 ## Las piezas
 

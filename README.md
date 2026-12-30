@@ -8,7 +8,6 @@ recupera **Chaos Squad** (Pelotón Caos), el modo cooperativo que la versión de
 
 **[Descargar la última versión](https://github.com/ZappyCrawdad/SunsetOnline/releases/latest)** ·
 [Novedades de cada versión](https://github.com/ZappyCrawdad/SunsetOnline/releases) ·
-[Lo que falta](docs/PENDIENTES.md) ·
 [Cómo funciona por dentro](docs/COMO_FUNCIONA.md)
 
 <p align="center"><img src="docs/img/separador_principal.webp" alt="" width="100%"></p>

@@ -12,3 +12,6 @@ out/
 assets_archive/
 commandline.txt
 *.bc7
+
+# Notas de trabajo: se quedan fuera del repositorio.
+docs/PENDIENTES.md
