@@ -34,6 +34,15 @@ INSTALAR
    Si ya hay alguno con el mismo nombre, guarda antes una copia del original.
 
 
+ACTUALIZAR DESDE UNA VERSIÓN ANTERIOR
+-------------------------------------
+1. Cierra el juego.
+2. Copia los mismos tres archivos (XInput9_1_0.dll, SunsetOnline.dll y
+   SunsetOnline.ini) a la carpeta del juego y acepta reemplazarlos.
+No hay que desinstalar nada ni volver a tocar commandline.txt. Tu partida no
+cambia. Todos los jugadores deben actualizar a la misma versión.
+
+
 UNIRTE A LA PARTIDA
 -------------------
 1. El anfitrión abre el juego, entra a su partida y te invita desde Steam.
@@ -42,8 +51,8 @@ UNIRTE A LA PARTIDA
    sala de Pelotón Caos, a ti también se te abre: espera ahí.
 4. Si el anfitrión juega la campaña, tu juego entra solo a tu partida. Unos
    segundos después vuelve un momento al menú y se une a la del anfitrión.
-También puedes aceptar mientras juegas solo: el juego sale al menú y sigue
-desde el paso 3.
+También puedes aceptar mientras juegas solo: sigues en tu partida y, cuando el
+anfitrión empieza, tu juego entra solo a la suya.
 Si Windows pregunta por el firewall, permite solo redes privadas.
 
 
