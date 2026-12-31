@@ -121,6 +121,10 @@ aparte de su propia partida.
   acepta o cuando la abandona (el juego solo deja abandonar al anfitrión). Los avisos viajan por la sala de Steam (tema 9); sin sala, todo
   queda como en el original. Durante la escena, `player_freedom.cpp` aplica al personaje del invitado lo que el guion pide para el del
   anfitrión: ocultarlo y bloquear sus controles.
+  También corrige la lista de actividades del menú de pausa: en la campaña el juego la llenaba con la partida propia del invitado, y ahora usa
+  la del anfitrión. Elegir otra misión en esa lista solo cambia la que sigue el invitado; no cancela la del grupo.
+- **Negro al recargar la ciudad (`world_reload.cpp`).** Al cancelar una misión la ciudad se recarga. En grupo, el juego dejaba la pantalla en
+  negro hasta que cargaran todos los jugadores. En la historia, cada PC quita su negro cuando termina lo suyo.
 
 ## Los jugadores en el mapa
 

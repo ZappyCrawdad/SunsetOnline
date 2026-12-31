@@ -51,7 +51,19 @@ constexpr std::array<uint8_t, 14> kAbandonExpected{
 };
 using AbandonFn = void (*)(void* manager, uint32_t mission);
 
+// La lista de actividades del menú de pausa. En la campaña pregunta por el estado de cada misión en
+// tu propia partida; en un invitado eso no es la ciudad que está jugando. El juego tiene otra
+// función igual que mira la partida en marcha, y es la que usa en Chaos Squad.
+constexpr uintptr_t kOwnStateRva = 0x2C55D0;
+constexpr uintptr_t kSessionStateRva = 0x1241140;
+constexpr std::array<uintptr_t, 3> kListStateCalls{0x4DFAA6, 0x4E0D7B, 0x4E215E};
+using MissionStateFn = int (*)(void* manager, uint32_t mission);
+// Al elegir otra misión de la lista, el menú primero abandona la que estaba en marcha.
+constexpr uintptr_t kAbandonFromListCallRva = 0x4FB8D0;
+
 uintptr_t g_base = 0;
+std::array<bool, kListStateCalls.size()> g_listHooked{};
+bool g_abandonFromListHooked = false;
 bool g_openHooked = false;
 bool g_acceptHooked = false;
 bool g_abandonHooked = false;
@@ -95,6 +107,19 @@ void AbandonDetour(void* manager, uint32_t mission) {
     return;
   }
   g_abandon(manager, mission);
+}
+
+int ListState(void* manager, uint32_t mission) {
+  const uintptr_t source = GuestInStory() ? kSessionStateRva : kOwnStateRva;
+  return reinterpret_cast<MissionStateFn>(g_base + source)(manager, mission);
+}
+
+void AbandonFromList(void* manager, uint32_t mission) {
+  if (GuestInStory()) {
+    log::Info("[Misión] Elijo otra misión de la lista; la que está en marcha en el grupo sigue");
+    return;
+  }
+  reinterpret_cast<AbandonFn>(g_base + kAbandonRva)(manager, mission);
 }
 
 void OnMessage(uint64_t, const uint8_t* data, size_t size) {
@@ -151,6 +176,13 @@ void Tick() {
                                           reinterpret_cast<const void*>(&OpenStartScreen), "la pantalla de una misión");
   g_acceptHooked = g_acceptHooked || Redirect(kAcceptCallRva, kSetPrimaryRva, reinterpret_cast<const void*>(&Accept),
                                               "el botón de empezar una misión");
+  for (size_t i = 0; i < kListStateCalls.size(); ++i) {
+    g_listHooked[i] = g_listHooked[i] || Redirect(kListStateCalls[i], kOwnStateRva, reinterpret_cast<const void*>(&ListState),
+                                                  "la lista de actividades");
+  }
+  g_abandonFromListHooked = g_abandonFromListHooked ||
+                            Redirect(kAbandonFromListCallRva, kAbandonRva, reinterpret_cast<const void*>(&AbandonFromList),
+                                     "elegir otra misión de la lista");
   if (!g_abandonHooked) {
     g_abandonHooked = hook::Install("Misión", "abandonar una misión", g_base + kAbandonRva, kAbandonExpected, &AbandonDetour,
                                     &g_abandon);

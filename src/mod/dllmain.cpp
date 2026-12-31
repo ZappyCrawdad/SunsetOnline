@@ -48,6 +48,7 @@
 #include "mod/player_freedom.hpp"
 #include "mod/player_notices.hpp"
 #include "mod/guest_missions.hpp"
+#include "mod/world_reload.hpp"
 #include "mod/return_place.hpp"
 #include "mod/scene_bystander.hpp"
 #include "mod/hud_notice.hpp"
@@ -313,6 +314,7 @@ DWORD WINAPI ModMain(LPVOID self) {
   so::player_freedom::Init(exe->base);
   so::player_notices::Init(exe->base);
   so::guest_missions::Init(exe->base);
+  so::world_reload::Init(exe->base);
   so::return_place::Init(exe->base);
   so::hud_notice::Init(exe->base);
   so::group_wait::Init(exe->base);
@@ -407,6 +409,7 @@ DWORD WINAPI ModMain(LPVOID self) {
       so::scene_bystander::Tick();
       so::player_freedom::Tick();
       so::guest_missions::Tick();
+      so::world_reload::Tick();
       so::respawn::Tick();
       so::scene_voices::Tick();
       so::group_wait::Tick();

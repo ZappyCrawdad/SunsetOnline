@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(SunsetOnline VERSION 0.99.11 LANGUAGES CXX)
+project(SunsetOnline VERSION 0.99.12 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -79,6 +79,7 @@ add_library(SunsetOnline SHARED
   src/mod/player_freedom.cpp
   src/mod/player_notices.cpp
   src/mod/guest_missions.cpp
+  src/mod/world_reload.cpp
   src/mod/return_place.cpp
   src/mod/hud_notice.cpp
   src/mod/direct_join.cpp
