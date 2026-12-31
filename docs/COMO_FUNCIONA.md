@@ -112,6 +112,13 @@ aparte de su propia partida.
   lugar donde estuvo de pie.
 - **Voces de las escenas (`scene_voices.cpp`).** Cada PC pone la escena con su propio personaje, pero el juego mandaba sus diálogos a las
   demás y se escuchaban dos voces. El mod dice esos diálogos solo en la PC de cada quien.
+  Lo que dice alguien lejano durante la misión de otro jugador se deja correr en silencio y sin subtítulos: no se puede saltar, porque el
+  guion de la misión espera a que la frase termine.
+- **Misiones que empieza un invitado (`guest_missions.cpp`).** Los guiones solo corren en la PC del anfitrión y siempre nombran a su
+  personaje. Si la misión es de un invitado lejano, el mod abre la pantalla de inicio en la PC del invitado y le avisa al anfitrión cuando
+  acepta o cuando la abandona (el juego solo deja abandonar al anfitrión). Los avisos viajan por la sala de Steam (tema 9); sin sala, todo
+  queda como en el original. Durante la escena, `player_freedom.cpp` aplica al personaje del invitado lo que el guion pide para el del
+  anfitrión: ocultarlo y bloquear sus controles.
 
 ## Los jugadores en el mapa
 

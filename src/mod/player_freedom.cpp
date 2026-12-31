@@ -4,6 +4,7 @@
 #include "core/log.hpp"
 #include "game/game_info.hpp"
 #include "game/players.hpp"
+#include "game/session.hpp"
 #include "mod/frame_events.hpp"
 #include "mod/own_pace.hpp"
 
@@ -82,6 +83,7 @@ ApplyHudStateFn g_applyHudState = nullptr;
 
 // Solo en el hilo del juego.
 std::vector<void*> g_skipped;  // Personajes a los que no les pusimos el estado: tampoco hay que quitárselo.
+std::vector<void*> g_standIns;  // Personajes en cuyo lugar se lo pusimos al de esta PC.
 uint32_t g_held = 0;           // Lo que un guion le quitó al personaje de esta PC y no le ha devuelto.
 bool g_hudHidden = false;      // Un guion ocultó toda la interfaz.
 
@@ -94,6 +96,12 @@ bool IsOneOf(std::span<const uint32_t> orders, uint32_t order) { return std::ran
 
 void* MyHero() { return game::players::ActorOf(g_base, game::players::LocalHandle(g_base)); }
 
+// Los guiones siempre nombran al personaje del anfitrión. Si la misión es de este invitado, y
+// el anfitrión está lejos, a quien hay que ocultar y bloquear durante la escena es al suyo.
+bool MeantForMe(void* hero) {
+  return own_pace::Far() && !own_pace::Apart() && game::session::IsGuest(g_base) && hero != MyHero();
+}
+
 void PlayerStateOnDetour(void* hero, const uint32_t* options) {
   if (own_pace::Apart()) {
     log::Info("[Libre] Un guion bloquea a un personaje (0x{:X}); la misión es de otro que está lejos, no lo cumplo", *options);
@@ -101,6 +109,11 @@ void PlayerStateOnDetour(void* hero, const uint32_t* options) {
     return;
   }
   std::erase(g_skipped, hero);  // Si quedó uno viejo sin terminar, ya no cuenta.
+  if (void* mine = MeantForMe(hero) ? MyHero() : nullptr) {
+    log::Info("[Libre] Un guion prepara al personaje del anfitrión para una escena mía (0x{:X}); se lo aplico al mío", *options);
+    g_standIns.push_back(hero);
+    hero = mine;
+  }
   if (hero && hero == MyHero()) {
     g_held |= *options;
   }
@@ -111,6 +124,10 @@ void PlayerStateOffDetour(void* hero, const uint32_t* options) {
   if (const auto skipped = std::ranges::find(g_skipped, hero); skipped != g_skipped.end()) {
     g_skipped.erase(skipped);
     return;
+  }
+  if (const auto standIn = std::ranges::find(g_standIns, hero); standIn != g_standIns.end()) {
+    g_standIns.erase(standIn);
+    hero = MyHero();
   }
   if (hero && hero == MyHero()) {
     g_held &= ~*options;
@@ -174,10 +191,11 @@ void GiveBack() {
 }
 
 void OnFrame() {
-  if (g_held == 0 && !g_hudHidden && g_skipped.empty()) {
+  if (g_held == 0 && !g_hudHidden && g_skipped.empty() && g_standIns.empty()) {
     return;
   }
   if (!game::IsCurrentMode({g_base}, game::GameMode::Gameplay)) {
+    g_standIns.clear();
     g_skipped.clear();  // El personaje y la interfaz se rehacen con la partida.
     g_held = 0;
     g_hudHidden = false;

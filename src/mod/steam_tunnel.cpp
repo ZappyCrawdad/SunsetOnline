@@ -620,6 +620,11 @@ void SendToAll(uint8_t topic, const void* data, size_t size) {
   }
 }
 
+bool HasPeers() {
+  std::lock_guard lock(g_mutex);
+  return !g_peers.empty();
+}
+
 bool IsPeer(uint64_t steamId) {
   std::lock_guard lock(g_mutex);
   return PeerById(steamId) != nullptr;

@@ -33,6 +33,7 @@ bool Install(const memory::Module& exe);
 void SetPeers(uint64_t mySteamId, uint32_t myRealIp, const std::vector<Peer>& peers);
 
 bool IsPeer(uint64_t steamId);
+bool HasPeers();
 
 // --- Mensajes propios del mod entre las PCs de la sala --------------------------
 // Cada tema (topic) es un número; quien se apunta recibe los mensajes de ese tema.
