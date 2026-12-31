@@ -10,6 +10,7 @@
 #include "mod/chaos_lobby.hpp"
 #include "mod/chaos_session.hpp"
 #include "mod/guest_exit.hpp"
+#include "mod/hud_notice.hpp"
 #include "mod/lan_experiment.hpp"
 #include "mod/lan_host.hpp"
 #include "mod/lan_role.hpp"
@@ -38,6 +39,8 @@ constexpr auto kJoinDelay = 3s;
 // Al cargar la ciudad la sesión puede cortarse un momento: no cerramos la sala por eso.
 constexpr auto kHostGoneAfter = 15s;
 
+constexpr auto kHostAgainAfter = 5s;
+
 constexpr int kMaxPlayers = 4;
 constexpr const char* kIpKey = "ip";
 constexpr const char* kStageKey = "caos";  // Lo que hace el anfitrión: ver HostStage.
@@ -64,6 +67,7 @@ std::string g_sharedStage;
 std::set<uint64_t> g_knownMembers;
 bool g_keyWasDown = false;
 std::optional<Clock::time_point> g_joinAt;        // Cuándo pedir unirse a la partida.
+std::optional<Clock::time_point> g_ungroupedSince;  // Invitado sin grupo, en el menú principal.
 std::optional<Clock::time_point> g_noSessionSince;  // Anfitrión: desde cuándo no hay sesión.
 
 uint32_t LocalIp() {
@@ -296,6 +300,10 @@ void OpenInvite() {
       log::Info("[Steam] Creo la sala de Steam; la ventana de invitar se abre en cuanto exista");
     } else {
       log::Info("[Steam] No puedo invitar: esta partida empezó sin sala. Sal al menú principal e invita desde ahí");
+      hud_notice::Show([](bool spanish) {
+        return spanish ? hud_notice::Notice{"Invitar", "Sal al menú principal y vuelve a entrar para poder invitar."}
+                       : hud_notice::Notice{"Invite", "Exit to the main menu and come back in to be able to invite."};
+      });
     }
     return;
   }
@@ -325,11 +333,22 @@ void Tick() {
   FinishCall();
   if (g_call == 0 && g_leaveRequested.exchange(false) && g_lobby != 0) {
     Leave("el jugador dejó el grupo");
+    CancelJoin();
     SwitchRoleInMenu(LanRole::Host);  // Otra vez por su cuenta: puede empezar e invitar.
   }
   // Steam le pasa la sala a otro cuando su dueño se va. Sin anfitrión ya no hay grupo.
   if (!g_hosts && g_call == 0 && g_lobby != 0 && api::LobbyOwner(g_lobby) == steam::MyId()) {
     Leave("el anfitrión cerró la sala");
+    CancelJoin();
+  }
+  // Un invitado sin grupo ya no es invitado: en el menú principal vuelve a ser su propio anfitrión.
+  // Esperamos un poco, porque al unirse a otro también se pasa por el menú un momento.
+  if (g_hosts || g_lobby != 0 || g_call != 0 || g_wantedLobby != 0 || JoinRequested() || !InMainMenu()) {
+    g_ungroupedSince.reset();
+  } else if (!g_ungroupedSince) {
+    g_ungroupedSince = Clock::now();
+  } else if (Clock::now() - *g_ungroupedSince > kHostAgainAfter) {
+    SwitchRoleInMenu(LanRole::Host);
   }
   // Con una llamada a medias esperamos: así sabemos de qué sala hay que salir.
   if (const bool hosts = lan_role::Current() == LanRole::Host; hosts != g_hosts && g_call == 0) {

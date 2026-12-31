@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(SunsetOnline VERSION 0.99.2 LANGUAGES CXX)
+project(SunsetOnline VERSION 0.99.3 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -73,12 +73,14 @@ add_library(SunsetOnline SHARED
   src/mod/chaos_background.cpp
   src/mod/mission_limits.cpp
   src/mod/own_pace.cpp
+  src/mod/scene_bystander.cpp
+  src/mod/hud_notice.cpp
+  src/mod/group_wait.cpp
   src/mod/respawn.cpp
   src/mod/scene_voices.cpp
   src/mod/fall_rescue.cpp
   src/mod/solo_rules.cpp
   src/game/flash_file.cpp
-  src/game/title_menu_patch.cpp
   src/game/pause_menu_patch.cpp
   src/game/riot_menu_patch.cpp
   src/game/player_icons_patch.cpp

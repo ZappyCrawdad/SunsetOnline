@@ -9,6 +9,7 @@
 #include "game/game_info.hpp"
 #include "game/net_info.hpp"
 #include "game/session.hpp"
+#include "mod/guest_exit.hpp"
 #include "mod/lan_host.hpp"
 #include "mod/room_finder.hpp"
 
@@ -25,38 +26,53 @@ constexpr auto kWaitBeforeLateJoin = 2s;
 constexpr auto kSearchGiveUp = 10s;    // La búsqueda del juego dura unos 2,5 s.
 
 std::atomic<bool> g_joinRequested{false};
+std::atomic<bool> g_lanJoin{false};
 
 }  // namespace
 
 void RequestJoin() { g_joinRequested = true; }
+void CancelJoin() { g_joinRequested = false; }
+bool JoinRequested() { return g_joinRequested; }
+bool LanJoinWaiting() { return g_lanJoin; }
+bool TakeLanJoin() { return g_lanJoin.exchange(false); }
 
 LanExperiment::LanExperiment(const memory::Module& exe) : exe_(exe), role_(lan_role::Current()) {}
+
+// Ctrl + F9, en una partida en la que jugamos solos.
+bool LanExperiment::JoinKeyPressed() {
+  const bool keyDown = (GetAsyncKeyState(VK_CONTROL) & 0x8000) && (GetAsyncKeyState(VK_F9) & 0x8000);
+  const bool pressed = keyDown && !keyWasDown_;
+  keyWasDown_ = keyDown;
+  if (!pressed) {
+    return false;
+  }
+  if (!game::IsCurrentMode(exe_, game::GameMode::Gameplay)) {
+    log::Info("[LAN] Ctrl + F9: entra primero a la partida y vuelve a pulsarlo");
+    return false;
+  }
+  if (!game::session::PlayingAlone(exe_.base)) {
+    log::Info("[LAN] Ctrl + F9: ya hay más jugadores en esta partida");
+    return false;
+  }
+  return true;
+}
 
 // Cuándo empezar a buscar, según el papel.
 bool LanExperiment::IsRightMoment() {
   if (role_ == LanRole::JoinOnKey) {
-    // Solo dentro de la partida y cuando el jugador pulsa Ctrl + F9.
-    const bool keyDown = (GetAsyncKeyState(VK_CONTROL) & 0x8000) && (GetAsyncKeyState(VK_F9) & 0x8000);
-    const bool pressed = keyDown && !keyWasDown_;
-    keyWasDown_ = keyDown;
+    const bool pressed = JoinKeyPressed();
     if (g_joinRequested && game::IsCurrentMode(exe_, game::GameMode::Gameplay)) {
       g_joinRequested = false;
-      log::Info("[LAN] Me uno a la partida de la sala de Steam...");
+      if (!game::session::PlayingAlone(exe_.base)) {
+        return false;  // Ya estamos con alguien: no hay a quién unirse.
+      }
+      log::Info("[LAN] Me uno a la partida del anfitrión...");
       return true;
     }
-    if (!pressed) {
-      return false;
+    if (pressed) {
+      log::Info("[LAN] Ctrl + F9: buscando partidas para unirme...");
     }
-    if (!game::IsCurrentMode(exe_, game::GameMode::Gameplay)) {
-      log::Info("[LAN] Ctrl + F9: entra primero a la partida y vuelve a pulsarlo");
-      return false;
-    }
-    if (!game::session::PlayingAlone(exe_.base)) {
-      log::Info("[LAN] Ctrl + F9: ya estás en la partida de otro jugador");
-      return false;
-    }
-    log::Info("[LAN] Ctrl + F9: buscando partidas para unirme...");
-    return true;
+    return pressed;
   }
   if (role_ == LanRole::Join) {
     // Lo antes posible: en cuanto exista el buscador LAN.
@@ -98,6 +114,14 @@ void LanExperiment::Tick() {
     role_ = role;
     modeSince_.reset();
     GoTo(Step::WaitForMoment);
+  }
+  if (role_ == LanRole::Host && JoinKeyPressed()) {
+    log::Info("[LAN] Ctrl + F9: salgo al menú principal para volver a entrar como invitado");
+    g_lanJoin = true;
+    guest_exit::RequestMainMenu();
+  }
+  if (g_lanJoin && game::IsCurrentMode(exe_, game::GameMode::Gameplay) && !game::session::PlayingAlone(exe_.base)) {
+    g_lanJoin = false;  // Alguien entró antes de que saliéramos: ya no salimos.
   }
   switch (step_) {
     case Step::WaitForMoment:

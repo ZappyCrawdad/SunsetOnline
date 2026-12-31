@@ -43,6 +43,9 @@
 #include "mod/menu_files.hpp"
 #include "mod/mission_limits.hpp"
 #include "mod/own_pace.hpp"
+#include "mod/scene_bystander.hpp"
+#include "mod/hud_notice.hpp"
+#include "mod/group_wait.hpp"
 #include "mod/respawn.hpp"
 #include "mod/scene_voices.hpp"
 #include "mod/mission_watcher.hpp"
@@ -299,6 +302,9 @@ DWORD WINAPI ModMain(LPVOID self) {
   so::player_map::Init(exe->base);
   so::mission_limits::Init(exe->base);
   so::own_pace::Init(exe->base);
+  so::scene_bystander::Init(exe->base);
+  so::hud_notice::Init(exe->base);
+  so::group_wait::Init(exe->base);
   so::respawn::Init(exe->base);
   so::scene_voices::Init(exe->base);
   so::fall_rescue::Init(exe->base);
@@ -324,7 +330,7 @@ DWORD WINAPI ModMain(LPVOID self) {
       lanHost.emplace(*exe);
     }
   }
-  // Jugar por internet con salas de Steam (anfitrión = lan_role 2, invitado = 5).
+  // Jugar por internet con salas de Steam.
   const bool steamInvites = cfg.steamInvites && so::lan_role::CanSwitch();
   if (steamInvites) {
     so::steam_lobby::Init(*exe);
@@ -385,6 +391,7 @@ DWORD WINAPI ModMain(LPVOID self) {
       so::player_map::Tick();
       so::mission_limits::Tick();
       so::own_pace::Tick();
+      so::scene_bystander::Tick();
       so::respawn::Tick();
       so::scene_voices::Tick();
     }

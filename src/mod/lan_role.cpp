@@ -1,6 +1,5 @@
 #include "mod/lan_role.hpp"
 
-#include "core/config.hpp"
 #include "core/log.hpp"
 
 #include <atomic>
@@ -9,6 +8,8 @@ namespace so {
 namespace {
 
 std::atomic<LanRole> g_role{LanRole::Off};
+
+bool JoinsAnother(LanRole role) { return role == LanRole::Join || JoinsFromGameplay(role); }
 
 }  // namespace
 
@@ -27,10 +28,8 @@ const char* LanRoleName(LanRole role) {
 namespace lan_role {
 
 void Init(LanRole role, bool autoJoin) {
-  if (!autoJoin && (role == LanRole::Join || role == LanRole::JoinLate)) {
-    log::Info("[LAN] Unirse solo (lan_role = {}) es para pruebas y está apagado; espero a que lo pidas",
-              static_cast<int>(role));
-    role = LanRole::JoinOnKey;
+  if (!autoJoin && JoinsAnother(role)) {
+    role = LanRole::Host;
   }
   g_role = role;
   log::Info("[LAN] Papel de esta PC: {}", LanRoleName(role));
@@ -43,7 +42,6 @@ bool CanSwitch() { return g_role == LanRole::Host || g_role == LanRole::JoinOnKe
 void Switch() {
   const LanRole role = g_role == LanRole::Host ? LanRole::JoinOnKey : LanRole::Host;
   g_role = role;
-  SaveLanRole(static_cast<int>(role));
   log::Info("[LAN] Esta PC cambia de papel: {}", LanRoleName(role));
 }
 

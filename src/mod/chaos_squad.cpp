@@ -246,11 +246,10 @@ void EnsureActiveArea() {
   log::Info("[Chaos] La partida ya existía con otras zonas ({}); le puse {} (ahora tiene {})", active, names[0], CountActiveAreas());
 }
 
-// ¿Esta partida debe ser de Chaos Squad? Sí, si el jugador lo eligió en el menú.
-// Si no pudimos poner la opción en el menú, como antes: siempre que esté activado.
+// ¿Esta partida debe ser de Chaos Squad? Solo si el jugador la empezó desde su sala.
 bool WantsChaosSquad() {
   const bool requested = chaos_session::TakeRequest();
-  return chaos_session::Enabled() && (requested || !title_menu::Ready());
+  return requested && chaos_session::Enabled();
 }
 
 template <class T>

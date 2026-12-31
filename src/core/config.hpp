@@ -32,8 +32,8 @@ struct Config {
   // se tratan como 5: nadie entra a la partida de otro sin pedirlo.
   bool autoJoin = false;
 
-  // Experimental: ofrecer Chaos Squad en el menú principal (ver
-  // mod/title_menu.hpp y mod/chaos_squad.hpp). La copia N usa chaos_squad_N si existe.
+  // Experimental: ofrecer Chaos Squad en el menú de pausa (ver
+  // mod/chaos_tab.hpp y mod/chaos_squad.hpp). La copia N usa chaos_squad_N si existe.
   bool chaosSquad = false;
   // Zona de la ciudad para Chaos Squad cuando nadie la elige (0 = la primera).
   int chaosArea = 0;
@@ -50,8 +50,7 @@ struct Config {
   static Config Load(const std::filesystem::path& iniFile, int instance);
 };
 
-// Guardan lo que el jugador elige en el menú, en el mismo archivo que leyó Load.
-void SaveLanRole(int role);
+// Guarda el distrito que el jugador elige en la sala, en el mismo archivo que leyó Load.
 void SaveChaosArea(int area);
 
 }  // namespace so

@@ -18,9 +18,16 @@
 
 namespace so {
 
-// Pide unirse a la partida encontrada, como si el jugador pulsara Ctrl + F9
-// (solo con lan_role = 5). Se hace en cuanto estemos dentro de la partida.
+// Pide unirse a la partida encontrada (solo un invitado). Se hace en cuanto estemos dentro de la
+// partida propia. CancelJoin lo olvida.
 void RequestJoin();
+void CancelJoin();
+bool JoinRequested();
+
+// Ctrl + F9 en una partida propia: el juego sale al menú principal y ahí title_menu entra otra
+// vez como invitado. TakeLanJoin lo borra.
+bool LanJoinWaiting();
+bool TakeLanJoin();
 
 class LanExperiment {
  public:
@@ -31,12 +38,13 @@ class LanExperiment {
   enum class Step { WaitForMoment, Searching, Done };
 
   bool IsRightMoment();
+  bool JoinKeyPressed();
   bool IsHostingLan() const;
   void GoTo(Step step);
   bool TimeInStep(std::chrono::milliseconds delay) const;
 
   memory::Module exe_;
-  LanRole role_;  // El de este momento: puede cambiar en el menú.
+  LanRole role_;  // El de este momento: puede cambiar.
   bool keyWasDown_ = false;
   Step step_ = Step::WaitForMoment;
   std::chrono::steady_clock::time_point stepSince_{};

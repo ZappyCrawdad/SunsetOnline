@@ -114,6 +114,21 @@ constexpr uint32_t kSendOptionsArguments = 5;
 constexpr uintptr_t kDlcCallRva = 0x4E54C8;
 constexpr uintptr_t kDlcOwnedRva = 0x5907A0;
 
+// --- El teclado --------------------------------------------------------------------
+// El juego tiene una pila de "contextos": el de arriba decide para quién son las teclas. La sala
+// comparte su número con las pantallas de misión y de desafío; si una de esas se cierra mientras la
+// sala está abierta, se lleva el contexto y las teclas vuelven al personaje.
+constexpr uintptr_t kInputContextsRva = 0x31F4CC0;
+constexpr uintptr_t kPushContextRva = 0x7AA1F0;  // (pila, contexto): lo pone arriba; si ya estaba, lo sube.
+constexpr int kLobbyContext = 5;
+constexpr int kGameplayContext = 1;
+struct InputContexts {
+  uint8_t unknown[0x10];
+  int32_t top;
+  std::array<int32_t, 9> stack;
+};
+static_assert(offsetof(InputContexts, top) == 0x10 && offsetof(InputContexts, stack) == 0x14);
+
 constexpr auto kCloseTimeout = 3s;
 
 uintptr_t g_base = 0;
@@ -127,6 +142,7 @@ std::array<void*, kFunctionCount + 1> g_functions{};  // La primera casilla es l
 // Solo en el hilo del juego.
 Party g_party;
 bool g_startWhenClosed = false;
+bool g_closedToPlay = false;
 bool g_allDistricts = false;
 bool g_followHost = false;  // Invitado: empezar en cuanto el anfitrión esté jugando.
 Clock::time_point g_startDeadline{};
@@ -233,6 +249,7 @@ void StartGame() {
   }
   log::Info("[Sala] El jugador empieza la partida en el distrito {}", District());
   g_startWhenClosed = true;
+  g_closedToPlay = true;
   g_startDeadline = Clock::now() + kCloseTimeout;
   CallSlot(kCloseSlot);
 }
@@ -336,12 +353,28 @@ void FollowHost() {
   }
 }
 
+// Mientras la sala está abierta, las teclas son para ella.
+void KeepKeyboard() {
+  if (ScreenState() != kActive) {
+    return;
+  }
+  const auto& contexts = Global<InputContexts>(kInputContextsRva);
+  const int count = std::clamp(contexts.top + 1, 0, static_cast<int>(contexts.stack.size()));
+  const auto last = contexts.stack.begin() + count;
+  const bool lost = std::find(contexts.stack.begin(), last, kLobbyContext) == last;
+  if (lost || contexts.stack[static_cast<size_t>(std::max(count - 1, 0))] == kGameplayContext) {
+    log::Info("[Sala] Otra pantalla se quedó con el teclado; se lo devuelvo a la sala");
+    reinterpret_cast<void (*)(void*, int)>(g_base + kPushContextRva)(&Global<InputContexts>(kInputContextsRva), kLobbyContext);
+  }
+}
+
 // La partida empieza cuando la sala terminó de cerrarse, para no dejar dos menús a medias.
 void OnFrame() {
   if (ScreenState() == kActive && game::IsCurrentMode({g_base}, game::GameMode::Loading)) {
     log::Info("[Sala] Empieza una carga; cierro la sala");
     CallSlot(kCloseSlot);
   }
+  KeepKeyboard();
   FollowHost();
   if (!g_startWhenClosed || (IsOpen() && Clock::now() < g_startDeadline)) {
     return;
@@ -382,6 +415,7 @@ bool Ready() { return g_ready; }
 void Open(void (*start)(), bool followHost) {
   g_start = start;
   g_followHost = followHost;
+  g_closedToPlay = false;
   if (IsOpen()) {
     return;
   }
@@ -390,5 +424,6 @@ void Open(void (*start)(), bool followHost) {
 }
 
 bool IsOpen() { return ScreenState() > kClosed; }
+bool ClosedToPlay() { return g_closedToPlay; }
 
 }  // namespace so::chaos_lobby

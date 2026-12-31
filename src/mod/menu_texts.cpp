@@ -53,6 +53,7 @@ constexpr std::string_view kSpanishProbe = "SALIR";
 uintptr_t g_exeBase = 0;
 bool g_hooked = false;
 LocalizeFn g_originalLocalize = nullptr;
+void* g_table = nullptr;  // La última tabla de textos que usó el juego.
 
 struct OwnText {
   std::string key;
@@ -79,6 +80,7 @@ const char* WithKeyHint(void* table, const char* key) {
 }
 
 const char* LocalizeDetour(void* table, const char* key) {
+  g_table = table;
   if (key) {
     if (const char* hint = chaos_lobby::IsOpen() ? WithKeyHint(table, key) : nullptr) {
       return hint;
@@ -104,6 +106,8 @@ const char* LocalizeDetour(void* table, const char* key) {
 void Init(uintptr_t exeBase) { g_exeBase = exeBase; }
 
 void Register(std::string key, TextFn text) { g_ownTexts.push_back({std::move(key), text, {}}); }
+
+bool InSpanish() { return !g_table || GameIsInSpanish(g_table); }
 
 void Tick() {
   if (!g_hooked) {

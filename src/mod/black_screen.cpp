@@ -2,6 +2,8 @@
 
 #include "core/hook_installer.hpp"
 #include "core/log.hpp"
+#include "game/game_info.hpp"
+#include "game/loading_screen.hpp"
 #include "game/session.hpp"
 #include "mod/challenge_loading.hpp"
 #include "mod/frame_events.hpp"
@@ -45,6 +47,13 @@ constexpr std::array<uint8_t, 10> kShowMissionStartExpected{
 constexpr float kPatienceSeconds = 1.0f;
 constexpr float kChallengePatienceSeconds = 5.0f;
 constexpr float kFadeSeconds = 0.3f;
+// Un negro que dura más que esto, sin nada en pantalla que lo explique, ya no se va a quitar solo.
+constexpr float kStuckSeconds = 8.0f;
+
+// PopupMissionStartUI: la pantalla de la tarea. Su fondo es el negro.
+constexpr uintptr_t kMissionStartScreenRva = 0x3C19830;
+constexpr size_t kScreenStateOffset = 0x74;
+constexpr int32_t kScreenClosed = 1;
 
 using ScriptFadeFn = void (*)(void* action, const void* data);
 using ShowMissionStartFn = void (*)(void* missionManager, uint32_t mission);
@@ -84,7 +93,7 @@ void ScriptFadeOutDetour(void* action, const void* data) {
   // Sin los otros dos desvíos no sabríamos para quién es el negro.
   const bool canTell = g_originalShowMissionStart && g_originalScriptFadeIn;
   if (canTell && own_pace::Apart()) {
-    log::Info("[Pantalla] El anfitrión está lejos: su negro no se ve en esta PC");
+    log::Info("[Pantalla] La misión es de otro jugador que está lejos: su negro no se ve en esta PC");
     g_darkness = Darkness::Released;
     return;
   }
@@ -93,6 +102,7 @@ void ScriptFadeOutDetour(void* action, const void* data) {
 }
 
 void ScriptFadeInDetour(void* action, const void* data) {
+  log::Info("[Pantalla] Un guion quita el negro");
   const bool alreadyVisible = g_darkness == Darkness::Released;
   g_darkness = Darkness::None;
   if (alreadyVisible) {
@@ -102,6 +112,8 @@ void ScriptFadeInDetour(void* action, const void* data) {
 }
 
 void ShowMissionStartDetour(void* missionManager, uint32_t mission) {
+  log::Info("[Pantalla] Se abre aquí la pantalla de la tarea 0x{:08X}", mission);
+  own_pace::OnMissionStartHere();
   if (g_darkness == Darkness::Released) {
     // Tardó más de lo que esperamos, pero sí era para nosotros.
     log::Info("[Pantalla] La tarea era para esta PC; vuelvo a poner el fondo negro");
@@ -113,11 +125,32 @@ void ShowMissionStartDetour(void* missionManager, uint32_t mission) {
   g_originalShowMissionStart(missionManager, mission);
 }
 
+// En grupo, el aviso de quitar el negro puede no llegar a todas las PCs.
+bool Stuck(void* fade) {
+  return Field<int32_t>(fade, kStepOffset) == kStepStayBlack && Field<float>(fade, kStepSecondsOffset) >= kStuckSeconds &&
+         Field<int32_t>(reinterpret_cast<void*>(g_exeBase + kMissionStartScreenRva), kScreenStateOffset) <= kScreenClosed &&
+         game::loading_screen::Requests(g_exeBase) <= 0 && !challenge_loading::AnyActive() &&
+         !game::session::PlayingAlone(g_exeBase) && !game::session::IsChaosSquad(g_exeBase) &&
+         game::IsCurrentMode({g_exeBase}, game::GameMode::Gameplay);
+}
+
 void OnFrame() {
+  void* fade = reinterpret_cast<void*>(g_exeBase + kFadeRva);
   if (g_darkness != Darkness::Waiting) {
+    if (Stuck(fade)) {
+      log::Warn("[Pantalla] La pantalla llevaba {:.0f} s en negro sin motivo; la quito", Field<float>(fade, kStepSecondsOffset));
+      StartStep(fade, kStepFromBlack, kFromBlackSecondsOffset);
+      g_darkness = Darkness::None;
+    }
     return;
   }
-  void* fade = reinterpret_cast<void*>(g_exeBase + kFadeRva);
+  if (own_pace::Apart()) {
+    // El negro llegó antes que la escena que nos dijo de quién era la misión.
+    log::Info("[Pantalla] La misión resultó ser de otro jugador que está lejos; quito el negro en esta PC");
+    StartStep(fade, kStepFromBlack, kFromBlackSecondsOffset);
+    g_darkness = Darkness::Released;
+    return;
+  }
   // En un desafío el negro es parte de su escena (por ejemplo, la Defensa
   // Nocturna funde a negro unos 2 s antes de hacerse de noche): esperamos más.
   const bool challenge = challenge_loading::AnyActive();

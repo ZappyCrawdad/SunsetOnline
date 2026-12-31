@@ -50,11 +50,6 @@ Config Config::Load(const std::filesystem::path& iniFile, int instance) {
   return cfg;
 }
 
-void SaveLanRole(int role) {
-  // La segunda copia del juego tiene su propio ajuste: no cambia el de la primera.
-  Save(g_instance == 1 ? L"lan_role" : L"lan_role_" + std::to_wstring(g_instance), role);
-}
-
 void SaveChaosArea(int area) { Save(L"chaos_area", area); }
 
 }  // namespace so

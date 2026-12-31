@@ -5,6 +5,7 @@
 #include "core/log.hpp"
 #include "game/component.hpp"
 #include "game/session.hpp"
+#include "mod/own_pace.hpp"
 
 #include <array>
 #include <atomic>
@@ -63,15 +64,16 @@ bool IsSceneLine(const uint8_t* line) {
          (line && (*reinterpret_cast<const uint64_t*>(line + kLineFieldsOffset) & kSceneFields) == kSceneFields);
 }
 
-bool IsMyHero(void* actor) {
-  return actor && reinterpret_cast<bool (*)(void*)>(g_base + kIsMineRva)(actor) &&
+// El mío, o el de un invitado lejano cuando esta PC solo deja correr su escena (ver scene_bystander).
+bool IsHeroHere(void* actor) {
+  return actor && (own_pace::Apart() || reinterpret_cast<bool (*)(void*)>(g_base + kIsMineRva)(actor)) &&
          game::FindComponent(g_base, actor, kHeroMovesTypeRva);
 }
 
 uint64_t SayDetour(uint8_t* voice, const uint8_t* line, uint64_t unknown1, uint64_t unknown2) {
   const bool before = t_onlyHere;
   t_onlyHere = IsSceneLine(line) && !game::session::PlayingAlone(g_base) &&
-               IsMyHero(*reinterpret_cast<void**>(voice + kVoiceActorOffset));
+               IsHeroHere(*reinterpret_cast<void**>(voice + kVoiceActorOffset));
   const uint64_t result = g_say(voice, line, unknown1, unknown2);
   t_onlyHere = before;
   return result;

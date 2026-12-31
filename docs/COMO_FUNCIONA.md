@@ -32,12 +32,12 @@ registro dónde está cada hilo (también con Ctrl + F12).
 | --- | --- |
 | 0 | Nada |
 | 1 | En el menú principal, busca partidas en la red local |
-| 2 | **Anfitrión.** Crea una partida de red cuando el juego hospeda |
+| 2 | **Normal.** Es anfitrión de su partida y pasa a invitado al unirse a otra |
 | 3 | (Pruebas) Se une a la primera partida que encuentra al arrancar |
 | 4 | (Pruebas) Carga su mundo y después se une a la primera partida que encuentra |
-| 5 | **Invitado.** Juega solo hasta aceptar una invitación o pulsar Ctrl + F9 |
+| 5 | Lo mismo que 2. Queda de cuando el papel se elegía |
 
-Entre 2 y 5 se cambia en el menú principal. 3 y 4 piden `union_automatica=1`. Si abres dos copias del juego en la misma PC, la segunda usa
+3 y 4 piden `union_automatica=1`. Si abres dos copias del juego en la misma PC, la segunda usa
 `lan_role_2` y escribe `SunsetOnline_2.log`.
 
 En `commandline.txt` hace falta `-cryptography none` porque el cifrado de fábrica usa una clave del servicio en línea, que ya no existe.
@@ -47,7 +47,8 @@ En `commandline.txt` hace falta `-cryptography none` porque el cifrado de fábri
 **Steam (`steam_lobby.cpp`, `steam_tunnel.cpp`).** El juego solo sabe jugar en red local. El mod le da a cada jugador de la sala una IP
 inventada (10.77.x.y) y manda por Steam lo que el juego le envía. Por eso no hace falta abrir puertos.
 
-**Cambiar de papel (`lan_role.cpp`, `lan_host.cpp`).** Cierra la sesión de red del menú y repite el paso que la crea.
+**Cambiar de papel (`lan_role.cpp`, `lan_host.cpp`).** Nadie lo elige: todos son anfitriones hasta que se unen a otro. El cambio se hace en el
+menú principal, donde no hay partida que cortar: cierra la sesión de red y repite el paso que la crea. Por eso Ctrl + F9 pasa por ahí.
 
 **Entrar con la partida avanzada (`guest_world.cpp`).** El anfitrión manda su posición por la sala de Steam, y el invitado carga la ciudad
 alrededor de él. Si una parte no llega, la vuelve a pedir y, al final, entra sin ella. En red local no viaja la posición.
@@ -82,13 +83,18 @@ misiones: cuando alguien se une, el anfitrión le manda cuáles están completad
 aparte de su propia partida.
 
 - **Pantallas en negro (`black_screen.cpp`, `challenge_loading.cpp`).** Las tareas y los desafíos tapan la pantalla de todos, pero solo la
-  destapan en la PC de quien los abrió. El mod la quita en las demás.
+  destapan en la PC de quien los abrió. El mod la quita en las demás. En la historia en grupo, también quita un negro que dure más de
+  8 segundos sin una carga ni una pantalla de misión que lo explique.
 - **Viaje rápido (`fast_travel.cpp`).** El original vuelve a cargar la ciudad para todos. En grupo, el mod mueve solo al personaje de quien
   viajó, sin cancelar la misión en marcha.
 - **Alejarse de una misión (`mission_limits.cpp`).** Muchas misiones fracasan si un jugador se aleja de su objetivo, y el juego revisa a todos.
   El mod hace que solo cuente el que está mejor situado: la misión fracasa cuando ya no queda nadie cerca.
-- **Cada quien a su ritmo (`own_pace.cpp`).** Los guiones de una misión ponen la escena, funden a negro y llevan a todos al mismo lugar. Si
-  un invitado está a más de 60 metros del anfitrión y de la escena, su PC se salta las tres cosas. Si está cerca, participa como siempre.
+- **Cada quien a su ritmo (`own_pace.cpp`).** Los guiones de una misión ponen la escena, funden a negro y llevan a todos al mismo lugar. La
+  misión es de quien esté a menos de 60 metros de sus escenas. Un jugador que esté lejos se salta las tres cosas; si está cerca, participa
+  como siempre.
+- **El anfitrión y las escenas ajenas (`scene_bystander.cpp`).** El anfitrión no puede saltarse la escena de un invitado, porque la misión
+  espera a que termine. La deja correr sin él: el protagonista es el personaje del invitado, y no se aplican la cámara, el bloqueo de
+  controles ni la interfaz oculta.
 - **Reaparecer (`respawn.cpp`, `fall_rescue.cpp`).** El juego usa el último punto de control de la misión, que es del anfitrión. El mod elige
   para el invitado que anda lejos el punto más cercano de la ciudad que tiene cargada. Si alguien atraviesa el suelo, vuelve al último
   lugar donde estuvo de pie.
@@ -110,16 +116,20 @@ Chaos Squad, pero se quitaron el menú y las cabinas que lo hacían en Xbox.
 
 - **La ronda.** La dirige `GameManagerRiotSquad`. Necesita saber qué distrito usar, un dato que en Xbox daba el emparejamiento. El mod lo
   llena como lo hace la opción `-area` del propio juego.
-- **Menús.** `title_menu.cpp` agrega las opciones del menú principal y `chaos_tab.cpp` la pestaña de la pausa. Los menús son archivos de
+- **Menús.** `chaos_tab.cpp` agrega la pestaña de la pausa. `title_menu.cpp` no cambia el menú principal: solo sigue las invitaciones. Los menús son archivos de
   Flash: el mod le da al juego una copia modificada en memoria, sin tocar sus archivos. `chaos_squad_fondo.bc7` es una imagen
   opcional para la pestaña, creada con `tools/make_background.py`.
 - **La sala (`chaos_lobby.cpp`).** La pantalla original (`PopupRiotSquadMenuUI`) sigue en el juego, pero en PC nadie la abre y depende del
-  grupo de Xbox. El mod la abre desde el menú principal, le da los jugadores de la sala de Steam y cambia dos botones: el de buscar
+  grupo de Xbox. El mod la abre desde la pestaña de la pausa, que es lo que hacía el juego en Xbox, le da los jugadores de la sala de Steam y cambia dos botones: el de buscar
   empieza la partida en el distrito marcado y el de invitar abre la ventana de Steam. La partida es siempre "pública", que aquí
   significa abierta a tus amigos. El anfitrión comparte por la sala de Steam si espera ahí o ya está jugando: así el invitado ve
   la sala al aceptar la invitación y entra cuando la partida ya existe. Si el invitado acepta en plena partida propia,
-  el mod lo saca al menú principal, y si el anfitrión juega la campaña entra solo. La estrella marca al dueño de la sala de Steam. Se abre también
-  desde la pestaña de la pausa, que es lo que hacía el juego en Xbox. Sus teclas se cambian en `riotsquadmenu.gfx`, en memoria.
+  el mod lo saca al menú principal, y si el anfitrión juega la campaña entra solo. La estrella marca al dueño de la sala de Steam.
+- **El teclado de la sala.** Sus teclas se cambian en `riotsquadmenu.gfx`, en memoria. El juego decide para quién es el teclado con una pila de
+  contextos, y la sala comparte número con las pantallas de misión y de desafío. Si una de ellas se cierra mientras la sala está abierta,
+  la deja sin teclado: el mod lo revisa en cada fotograma y se lo devuelve.
+- **Esperar en grupo (`group_wait.cpp`, `hud_notice.cpp`).** Cerrar la sala no es salir del grupo. Un cartel del propio juego lo recuerda cada 75
+  segundos, y si el anfitrión empieza, el invitado que esperaba en su partida entra solo.
 - **Cambio de modo (`mode_switch.cpp`).** Pasa de la campaña a Chaos Squad, y al revés, detrás de la pantalla de carga.
 - **Misiones (`mission_world.cpp`, `campaign_guard.cpp`).** Los dos modos comparten el archivo de guardado. El mod reinicia las misiones de
   Chaos Squad al empezar una ronda y protege el estado de las de la campaña.

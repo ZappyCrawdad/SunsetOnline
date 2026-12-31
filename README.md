@@ -16,7 +16,7 @@ recupera **Chaos Squad** (Pelotón Caos), el modo cooperativo que la versión de
 
 - **Jugar por internet** con invitaciones de Steam, sin abrir puertos, o en red local (LAN).
 - **Compartir la campaña:** misiones, enemigos, personajes y desafíos.
-- **Jugar Chaos Squad:** misiones, puntuación, votación y Defensa Nocturna, desde el menú principal o el de pausa.
+- **Jugar Chaos Squad:** misiones, puntuación, votación y Defensa Nocturna, desde el menú de pausa.
 - **Conservar tu progreso:** cada jugador guarda su personaje, su dinero y sus compras en su propia PC.
 - **Viajar por separado:** el viaje rápido mueve solo a quien lo usa.
 - **Ver a tu grupo en el mapa:** cada jugador sale en el minimapa y con una flecha de color en el mapa de la pausa.
@@ -73,26 +73,29 @@ El `.zip` trae las instrucciones completas en `LEEME.txt` y los códigos SHA-256
 
 ## Jugar en grupo
 
-En el menú principal, la opción **En grupo** dice si tu PC es **anfitrión** (crea la partida) o **invitado** (se une). Púlsala para cambiarla. Con las invitaciones de
-Steam cambia sola: quien invita es el anfitrión y quien acepta es el invitado.
+No hay que elegir papel: quien invita es el **anfitrión** y quien se une es el **invitado**. Al dejar el grupo, cada quien vuelve a ser anfitrión de su propia partida.
 
 **Por internet**
 
 1. El anfitrión entra a su partida e invita con **Ctrl + F10**, o desde la lista de amigos de Steam.
-2. El invitado abre el juego, acepta la invitación y entra con **Continuar**. Unos segundos después se une solo.
+2. El invitado acepta la invitación, en el menú principal o jugando solo. El juego entra y se une sin que haga nada más.
 
 **En red local**
 
 1. El anfitrión entra a su partida.
-2. El invitado entra a la suya con **Continuar** y pulsa **Ctrl + F9**.
+2. El invitado entra a la suya y pulsa **Ctrl + F9**. El juego sale al menú, vuelve a entrar y se une solo.
 
 En los dos casos, el juego del invitado vuelve un momento al menú antes de unirse. Es normal.
 
+**Las misiones** son las de la historia del anfitrión. Si estás cerca de quien la empezó, ven la escena y juegan juntos. Si estás lejos, sigues a lo tuyo y puedes
+acercarte a ayudar.
+
 ## Jugar Chaos Squad
 
-- **Entrar:** abre **Sala de Pelotón Caos** en el menú principal, o usa la pestaña **Pelotón Caos** del menú de pausa.
+- **Entrar:** usa la pestaña **Pelotón Caos** del menú de pausa.
 - **La sala:** es la original del juego. El anfitrión marca un distrito, invita a sus amigos y empieza con el botón de buscar partida.
 - **Invitados:** al aceptar la invitación en el menú principal, la sala se abre sola. Entras a la partida cuando el anfitrión empieza.
+- **Cerrar no es salir:** si cierras la sala sigues en el grupo, y un aviso te lo recuerda mientras juegas. Para salir del grupo, pulsa L en la sala.
 - **Teclas de la sala:** WASD o flechas para moverte, Enter para elegir, X para invitar, L para dejar el grupo y Esc para cerrar.
 - **Salir:** usa la misma pestaña de la pausa, o la última opción de **Opciones**. Vuelves a tu campaña.
 
@@ -102,7 +105,7 @@ Hace falta tener una partida guardada de la campaña.
 
 | Tecla | Quién | Qué hace |
 | --- | --- | --- |
-| **Ctrl + F9** | Invitado | Busca la partida del anfitrión y se une |
+| **Ctrl + F9** | Quien se une | Busca una partida en la red local y se une |
 | **Ctrl + F10** | Anfitrión | Abre la ventana de Steam para invitar amigos |
 | **Ctrl + F8** (2 segundos) | Anfitrión | Da por fallida una misión atorada de Chaos Squad, para que la ronda siga |
 

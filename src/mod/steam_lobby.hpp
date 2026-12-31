@@ -2,14 +2,13 @@
 
 // Sala de Steam para jugar por internet.
 //
-// El papel sale de mod/lan_role y puede cambiar en el menú principal.
+// El papel sale de mod/lan_role y cambia solo, en el menú principal: quien invita es el
+// anfitrión y quien acepta una invitación es el invitado, mientras siga en esa sala.
 //
-//   Anfitrión (lan_role = 2): al abrir su partida crea una sala de Steam solo
+//   Anfitrión: al abrir su partida crea una sala de Steam solo
 //   para amigos. Invita con Ctrl + F10, o desde la lista de amigos de Steam
 //   (Shift + Tab).
-//   En el menú principal el papel cambia solo: quien invita es el anfitrión y quien
-//   acepta una invitación es el invitado.
-//   Invitado (lan_role = 5): al aceptar la invitación (o "Unirse a la partida"
+//   Invitado: al aceptar la invitación (o "Unirse a la partida"
 //   en Steam) entra a la sala y, ya dentro de su mundo, se une al anfitrión. Si estaba
 //   jugando solo como anfitrión, primero sale al menú principal.
 //
@@ -48,7 +47,7 @@ bool InviteWaiting();
 bool TakeInvite();
 
 // Abre la ventana de invitar amigos. Si no hay sala, esta PC pasa a ser anfitriona y la crea
-// (solo en el menú principal: en una partida ya empezada solo lo apunta).
+// (solo en el menú principal: en una partida ya empezada solo avisa al jugador).
 void OpenInvite();
 
 // Deja la sala. El anfitrión empieza otra vacía; el invitado, en el menú, pasa a ser anfitrión.
