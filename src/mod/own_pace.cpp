@@ -195,6 +195,8 @@ bool HookWarp(uintptr_t call) {
 
 }  // namespace
 
+bool Far() { return g_far; }
+
 // Lo que pase durante un desafío de este jugador (el viaje al inicio, su escena) sí es suyo.
 bool Apart() { return g_far && g_theirs && !challenge_loading::PlayingHere(); }
 

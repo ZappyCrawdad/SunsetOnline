@@ -99,8 +99,14 @@ aparte de su propia partida.
   misión es de quien esté a menos de 60 metros de sus escenas. Un jugador que esté lejos se salta las tres cosas; si está cerca, participa
   como siempre.
 - **El anfitrión y las escenas ajenas (`scene_bystander.cpp`).** El anfitrión no puede saltarse la escena de un invitado, porque la misión
-  espera a que termine. La deja correr sin él: el protagonista es el personaje del invitado, y no se aplican la cámara, el bloqueo de
-  controles ni la interfaz oculta.
+  espera a que termine. La deja correr sin él: el protagonista es el personaje del invitado, y no se aplica la cámara.
+- **Interfaz y controles (`player_freedom.cpp`).** Los guiones de una misión ocultan la interfaz y bloquean al personaje en todas las PCs, y
+  se lo devuelven al cerrarse la escena o la pantalla de la tarea. Donde no se abren, nadie los devolvía. Lejos, el mod no cumple esas
+  órdenes; si llegaron antes de saber que la misión era de otro, las deshace.
+- **Volver a su lugar (`return_place.cpp`).** Al cancelar o repetir una misión, el juego recarga la ciudad de todos y los pone en el punto de
+  control. Eso limpia la misión, así que se conserva: quien estaba lejos también ve la carga, y al terminar vuelve a donde estaba.
+- **La pantalla de una misión nueva solo tiene un botón.** Es así en el juego original (`missionscreens.gfx`): el botón B no hace nada en ella.
+  Se cancela después, desde la pausa.
 - **Reaparecer (`respawn.cpp`, `fall_rescue.cpp`).** El juego usa el último punto de control de la misión, que es del anfitrión. El mod elige
   para el invitado que anda lejos el punto más cercano de la ciudad que tiene cargada. Si alguien atraviesa el suelo, vuelve al último
   lugar donde estuvo de pie.

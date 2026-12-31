@@ -45,6 +45,8 @@
 #include "mod/menu_files.hpp"
 #include "mod/mission_limits.hpp"
 #include "mod/own_pace.hpp"
+#include "mod/player_freedom.hpp"
+#include "mod/return_place.hpp"
 #include "mod/scene_bystander.hpp"
 #include "mod/hud_notice.hpp"
 #include "mod/group_wait.hpp"
@@ -306,6 +308,8 @@ DWORD WINAPI ModMain(LPVOID self) {
   so::mission_limits::Init(exe->base);
   so::own_pace::Init(exe->base);
   so::scene_bystander::Init(exe->base);
+  so::player_freedom::Init(exe->base);
+  so::return_place::Init(exe->base);
   so::hud_notice::Init(exe->base);
   so::group_wait::Init(exe->base);
   so::direct_join::Init(*exe);
@@ -397,6 +401,7 @@ DWORD WINAPI ModMain(LPVOID self) {
       so::mission_limits::Tick();
       so::own_pace::Tick();
       so::scene_bystander::Tick();
+      so::player_freedom::Tick();
       so::respawn::Tick();
       so::scene_voices::Tick();
       so::group_wait::Tick();

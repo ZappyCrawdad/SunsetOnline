@@ -9,9 +9,14 @@
 
 #include "core/memory.hpp"
 
+#include <array>
+
 namespace so::fast_travel {
 
 void Init(const memory::Module& exe);
+
+// Lleva al personaje de esta PC a ese lugar, con pantalla de carga.
+void GoTo(const std::array<float, 3>& place);
 
 // Instala el desvío cuando el código del juego está listo.
 void Tick();

@@ -2,8 +2,10 @@
 
 #include "core/hook_installer.hpp"
 #include "core/log.hpp"
+#include "game/actors.hpp"
 #include "game/component.hpp"
 #include "game/game_info.hpp"
+#include "game/players.hpp"
 #include "game/session.hpp"
 #include "mod/chaos_session.hpp"
 #include "mod/frame_events.hpp"
@@ -150,6 +152,13 @@ void OnFrame() {
 void Init(const memory::Module& exe) {
   g_exe = exe;
   frame_events::Subscribe(&OnFrame);
+}
+
+void GoTo(const std::array<float, 3>& place) {
+  const uintptr_t base = g_exe->base;
+  if (const auto* hero = static_cast<const game::actors::Actor*>(game::players::ActorOf(base, game::players::LocalHandle(base)))) {
+    g_trip = Trip{game::actors::RefOf(hero), place, Clock::now() + kDelay};
+  }
 }
 
 void Tick() {

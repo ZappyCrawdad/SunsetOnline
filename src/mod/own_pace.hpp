@@ -20,6 +20,9 @@ namespace so::own_pace {
 
 inline constexpr float kTogetherDistance = 60.0F;  // Metros. Más cerca que esto, juegan juntos.
 
+// ¿Está lejos de los demás? Fuera de la historia en grupo, siempre es que no.
+bool Far();
+
 // ¿La misión en marcha es de otro jugador que está lejos de aquí?
 bool Apart();
 
