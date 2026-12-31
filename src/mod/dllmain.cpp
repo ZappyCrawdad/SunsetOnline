@@ -40,6 +40,7 @@
 #include "mod/lan_role.hpp"
 #include "mod/steam_lobby.hpp"
 #include "mod/menu_files.hpp"
+#include "mod/mission_limits.hpp"
 #include "mod/mission_watcher.hpp"
 #include "mod/net_watcher.hpp"
 #include "mod/ui_watcher.hpp"
@@ -292,6 +293,7 @@ DWORD WINAPI ModMain(LPVOID self) {
   so::message_queues::Init(exe->base);
   so::people_watch::Init(exe->base);
   so::player_map::Init(exe->base);
+  so::mission_limits::Init(exe->base);
   so::wardrobe_watch::Init(exe->base);
   so::session_saver::Init(*exe);
 
@@ -373,6 +375,7 @@ DWORD WINAPI ModMain(LPVOID self) {
       so::message_queues::Tick();
       so::people_watch::Tick();
       so::player_map::Tick();
+      so::mission_limits::Tick();
     }
     if (globals) {
       globals->Tick();

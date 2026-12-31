@@ -61,22 +61,21 @@ static_assert(kDrawnBefore + (kSettings[0].bigger - kSettings[0].expected) + (kS
 constexpr auto kPollInterval = 1ms;
 constexpr auto kGiveUpAfter = 60s;
 
-// Dónde lleva la cuenta cada tabla una vez en marcha.
+// Dónde lleva la cuenta cada tabla una vez en marcha. Las de eventos no están: dan vueltas
+// (al llegar al final siguen por el principio), y su cuenta no dice qué tan llenas van.
 struct Table {
   const char* name;
   uintptr_t capacity;
   uintptr_t used;
 };
 constexpr uintptr_t kManager = 0x4278740;
-constexpr std::array<Table, 9> kTables{{
+constexpr std::array<Table, 7> kTables{{
     {"modelos", kManager + 0x20, kManager + 0x24},
     {"volúmenes", kManager + 0xA0, kManager + 0xA4},
     {"curvas", kManager + 0x2F8, kManager + 0x2FC},
     {"efectos", kManager + 0x288, kManager + 0x28C},
     {"componentes", kManager + 0x854, kManager + 0x850},
     {"actores", kManager + 0x8AC, kManager + 0x8A8},
-    {"eventos", 0x423EA68, 0x423EA6C},
-    {"eventos de guiones", 0x423EA80, 0x423EA84},
     {"física", 0x42B5AB0, 0x42B5AB4},
 }};
 

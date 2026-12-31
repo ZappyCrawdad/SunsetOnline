@@ -9,6 +9,7 @@
 #include "game/session.hpp"
 #include "mod/menu_files.hpp"
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cmath>
@@ -59,6 +60,7 @@ bool g_registered = false;
 bool g_farReady = false;
 bool g_placeReady = false;
 bool g_mapReady = false;
+bool g_arrowLogged = false;
 Clock::time_point g_nextUpdate{};
 
 struct Arrow {
@@ -143,6 +145,11 @@ void UpdateArrows(void* screen) {
   });
   for (size_t i = 0; i < others.size(); ++i) {
     PlaceArrow(screen, static_cast<int>(i) + 1, others[i]);
+  }
+  const auto placed = std::ranges::find_if(others, [](const Arrow& arrow) { return arrow.x != kOutOfSight; });
+  if (!g_arrowLogged && placed != others.end()) {
+    g_arrowLogged = true;
+    log::Info("[Mapa] Primera flecha de otro jugador en el mapa de la pausa: {:.0f}, {:.0f}", placed->x, placed->y);
   }
   // La nuestra, al final: el menú recuerda la última como "la del jugador".
   if (mine.x != kOutOfSight) {

@@ -18,6 +18,12 @@ constexpr std::array<uint8_t, 28> kOwnArrow{0xBF, 0x06, 0x16, 0x00, 0x00, 0x00, 
 constexpr uint16_t kOwnArrowDepth = 0x13;
 constexpr uint16_t kArrowSymbol = 0x5F;
 
+// PlacePlayerIcon es privada: solo el propio menú puede llamarla. Su nombre completo es
+// {tipo, espacio, texto}; con el espacio 1, el público, el mod también puede. Son los nombres
+// de esa función y de la siguiente. El 1 se escribe en dos bytes para no mover nada.
+constexpr std::array<uint8_t, 10> kPrivateName{0x07, 0xCD, 0x02, 0xF7, 0x14, 0x07, 0xCD, 0x02, 0xF8, 0x14};
+constexpr std::array<uint8_t, 10> kPublicName{0x07, 0x81, 0x00, 0xF7, 0x14, 0x07, 0xCD, 0x02, 0xF8, 0x14};
+
 // El punto de un jugador en el minimapa es el fotograma "down" de este símbolo.
 constexpr uint16_t kDotSprite = 148;
 constexpr std::array<uint8_t, 11> kDownLabel{0xFF, 0x0A, 0x05, 0x00, 0x00, 0x00, 'd', 'o', 'w', 'n', 0x00};
@@ -133,7 +139,8 @@ bool AddMapArrows(Bytes& map) {
   for (int number = 1; number <= kMaxPlayers; ++number) {
     Append(arrows, PlaceArrow(number));
   }
-  return flash::ReplaceInSprite(map, kMapSprite, kOwnArrow, arrows);
+  return flash::ReplaceBytes(map, kPrivateName, kPublicName) &&
+         flash::ReplaceInSprite(map, kMapSprite, kOwnArrow, arrows);
 }
 
 bool EnlargeRadarDots(Bytes& radar) {

@@ -10,7 +10,7 @@
 
 namespace so::game::save_folder {
 
-// "Sunset_<fecha>.save". Los ajustes (Sunset_userprefs.save) no son una partida.
+// "Sunset_<fecha>.save". Los ajustes (Sunset_userprefs.save) y Sunset_debug.save no son partidas.
 bool IsSave(const std::filesystem::path& path);
 
 std::vector<std::filesystem::path> List(const std::filesystem::path& folder);

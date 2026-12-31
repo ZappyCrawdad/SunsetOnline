@@ -85,6 +85,8 @@ aparte de su propia partida.
   destapan en la PC de quien los abrió. El mod la quita en las demás.
 - **Viaje rápido (`fast_travel.cpp`).** El original vuelve a cargar la ciudad para todos. En grupo, el mod mueve solo al personaje de quien
   viajó, sin cancelar la misión en marcha.
+- **Alejarse de una misión (`mission_limits.cpp`).** Muchas misiones fracasan si un jugador se aleja de su objetivo, y el juego revisa a todos.
+  El mod hace que solo cuente el que está mejor situado: la misión fracasa cuando ya no queda nadie cerca.
 
 ## Los jugadores en el mapa
 
@@ -92,7 +94,7 @@ aparte de su propia partida.
 
 - **Minimapa.** El juego ya dibuja a los demás con un punto, pero lo quita a más de 107 metros. El mod lo deja en el borde del círculo.
 - **Mapa de la pausa.** El juego manda la posición de todos, pero el menú solo tiene una flecha, la de esta PC. El mod agrega ocho flechas
-  de colores y las mueve con la misma función del menú, 10 veces por segundo. El color depende del orden en la lista de jugadores.
+  de colores y las mueve con la misma función del menú, 10 veces por segundo. Esa función era privada y el mod la vuelve pública. El color depende del orden en la lista de jugadores.
 
 ## Chaos Squad
 

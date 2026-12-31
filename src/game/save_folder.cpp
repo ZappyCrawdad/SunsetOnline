@@ -63,7 +63,7 @@ std::vector<fs::path> Backups(const fs::path& folder) {
 
 bool IsSave(const fs::path& path) {
   const std::wstring name = path.filename().wstring();
-  return name.starts_with(L"Sunset_") && name.ends_with(L".save") && name.find(L"userprefs") == std::wstring::npos;
+  return name.starts_with(L"Sunset_20") && name.ends_with(L".save");
 }
 
 std::vector<fs::path> List(const fs::path& folder) {
