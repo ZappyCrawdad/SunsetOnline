@@ -16,6 +16,7 @@
 #include "mod/challenge_loading.hpp"
 #include "mod/cinematic_sync.hpp"
 #include "mod/cinematic_watch.hpp"
+#include "mod/direct_join.hpp"
 #include "mod/fall_rescue.hpp"
 #include "mod/fast_travel.hpp"
 #include "mod/frame_events.hpp"
@@ -305,6 +306,7 @@ DWORD WINAPI ModMain(LPVOID self) {
   so::scene_bystander::Init(exe->base);
   so::hud_notice::Init(exe->base);
   so::group_wait::Init(exe->base);
+  so::direct_join::Init(*exe);
   so::respawn::Init(exe->base);
   so::scene_voices::Init(exe->base);
   so::fall_rescue::Init(exe->base);

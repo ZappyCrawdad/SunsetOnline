@@ -2,11 +2,13 @@
 
 #include "core/hook_installer.hpp"
 #include "core/log.hpp"
+#include "game/game_info.hpp"
 #include "game/lobby.hpp"
 #include "game/scaleform.hpp"
 #include "mod/chaos_lobby.hpp"
 #include "mod/chaos_session.hpp"
 #include "mod/chaos_squad.hpp"
+#include "mod/direct_join.hpp"
 #include "mod/frame_events.hpp"
 #include "mod/lan_experiment.hpp"
 #include "mod/lan_host.hpp"
@@ -47,6 +49,7 @@ constexpr auto kIntroTime = 3s;  // Lo que tarda en aparecer la lista.
 uintptr_t g_exeBase = 0;
 bool g_commandHooked = false;
 game::scaleform::ProcessCommandFn g_originalProcessCommand = nullptr;
+bool g_joinedDirectly = false;
 std::optional<Clock::time_point> g_waitingSince;  // Desde cuándo el menú espera al jugador.
 
 // Lo mismo que hace el menú al elegir "Continuar": empezar y cerrarse.
@@ -63,9 +66,18 @@ bool WaitingForPlayer() {
          *reinterpret_cast<const int*>(static_cast<const uint8_t*>(TitleMenu()) + kScreenStateOffset) == kScreenActive;
 }
 
+// ¿Ya hay una partida del anfitrión a la que entrar?
+bool HostIsPlaying() {
+  const steam_lobby::HostStage host = steam_lobby::HostChaosStage();
+  return host == steam_lobby::HostStage::Playing || host == steam_lobby::HostStage::Campaign;
+}
+
 void PlayFromLobby() {
   if (!g_originalProcessCommand || !WaitingForPlayer()) {
     log::Warn("[Menú] El menú principal ya no está esperando; no empiezo Pelotón Caos");
+    return;
+  }
+  if (HostIsPlaying() && direct_join::Follow()) {
     return;
   }
   log::Info("[Menú] Empiezo Pelotón Caos desde su sala");
@@ -118,7 +130,28 @@ void FollowInvite() {
   }
 }
 
+// El menú se cierra solo al elegir una opción. Si entramos sin elegir ninguna, lo cerramos nosotros.
+void CloseIfLeftOpen() {
+  const int state = *reinterpret_cast<const int*>(static_cast<const uint8_t*>(TitleMenu()) + kScreenStateOffset);
+  if (!g_joinedDirectly || !g_originalProcessCommand || !game::IsCurrentMode({g_exeBase}, game::GameMode::Loading)) {
+    return;
+  }
+  g_joinedDirectly = false;
+  if (state == kScreenActive) {
+    log::Info("[Menú] Empieza la partida del anfitrión; cierro el menú principal");
+    const Value self = Value::FromText(game::scaleform::ScreenName(TitleMenu()));
+    g_originalProcessCommand(TitleMenu(), kClose, &self, 1);
+  }
+}
+
 void OnFrame() {
+  if (direct_join::Active() && game::IsCurrentMode({g_exeBase}, game::GameMode::Lobby)) {
+    g_joinedDirectly = true;
+  }
+  CloseIfLeftOpen();
+  if (direct_join::Active()) {
+    return;
+  }
   if (!WaitingForPlayer()) {
     g_waitingSince.reset();
     return;
@@ -126,7 +159,13 @@ void OnFrame() {
   if (!g_waitingSince) {
     g_waitingSince = Clock::now();
   }
-  if (chaos_lobby::IsOpen() || chaos_session::SwitchPending() || Clock::now() - *g_waitingSince < kIntroTime) {
+  if (chaos_lobby::IsOpen() || chaos_session::SwitchPending()) {
+    return;
+  }
+  if (steam_lobby::InviteWaiting() && HostIsPlaying() && direct_join::Follow()) {
+    return;
+  }
+  if (Clock::now() - *g_waitingSince < kIntroTime) {
     return;
   }
   if (LanJoinWaiting()) {
@@ -138,8 +177,8 @@ void OnFrame() {
 
 void ProcessCommandDetour(void* menu, uint32_t command, const Value* args, uint32_t count) {
   const bool starts = command == kStartCampaign || command == kLoadSave;
-  if (starts && chaos_lobby::IsOpen()) {
-    return;  // La sala está encima: esa tecla era para ella.
+  if (starts && (chaos_lobby::IsOpen() || direct_join::Active())) {
+    return;  // La sala está encima y esa tecla era para ella, o ya vamos con el anfitrión.
   }
   if (starts) {
     chaos_session::TakeSwitch();

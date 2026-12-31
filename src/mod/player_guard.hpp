@@ -7,6 +7,8 @@
 //     sale cuando el juego busca un lugar que no está cargado, y ahí no hay suelo.
 //   - El juego crea al jugador en ese mismo centro. En cuanto aparece ahí, lo
 //     llevamos a su punto de aparición, antes de que empiece a caer.
+//   - Al empezar la partida deja la pantalla de carga hasta que esté de pie: a veces el
+//     suelo tarda unos segundos más que el juego (spawn_settle.hpp).
 //   - Si aun así el jugador cae por debajo del mapa, lo devuelve a su punto de
 //     aparición.
 

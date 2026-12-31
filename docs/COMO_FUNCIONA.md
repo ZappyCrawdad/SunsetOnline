@@ -125,7 +125,13 @@ Chaos Squad, pero se quitaron el menú y las cabinas que lo hacían en Xbox.
   significa abierta a tus amigos. El anfitrión comparte por la sala de Steam si espera ahí o ya está jugando: así el invitado ve
   la sala al aceptar la invitación y entra cuando la partida ya existe. Si el invitado acepta en plena partida propia,
   entra a la sala de Steam sin dejar su partida, de la que sigue siendo anfitrión. Cuando el otro empieza, el mod lo saca al menú principal,
-  cambia su papel y lo une. Una invitación hecha desde la sala de Pelotón Caos cuenta como "espera ahí" aunque el anfitrión la cierre. La estrella marca al dueño de la sala de Steam.
+  cambia su papel y lo une directo. Una invitación hecha desde la sala de Pelotón Caos cuenta como "espera ahí" aunque el anfitrión la cierre. La estrella marca al dueño de la sala de Steam.
+- **Entrar directo (`direct_join.cpp`).** Unirse a otro exige que nuestro personaje ya esté leído. Con el juego recién abierto, el invitado
+  carga primero su partida y luego pasa a la del anfitrión. Si ya venía de una partida, el personaje sigue en memoria: el mod busca al
+  anfitrión desde el menú principal y se une ahí, que es lo que hace el juego al aceptar una invitación. Si falla, usa el camino largo.
+- **Aparecer sobre el suelo (`player_guard.cpp`, `spawn_settle.hpp`).** El juego crea al personaje en el centro del mapa y quita la pantalla de
+  carga aunque el suelo de su punto de aparición tarde unos segundos más. El mod mantiene esa pantalla y, si el personaje baja más de
+  3 metros, lo devuelve a su sitio, hasta que se queda de pie (12 segundos como mucho). Solo al empezar la partida, no al reaparecer.
 - **El teclado de la sala (`lobby_keys.cpp`).** Los menús no reciben el teclado: el juego traduce flechas, WASD, Enter, Espacio, Retroceso y
   Esc a botones del control, y manda cada botón con un código de tecla propio (el botón X es Tab, el Y es Espacio). X y Y no tienen
   ninguna tecla, así que el mod lee la X y la L y manda esos códigos. En `riotsquadmenu.gfx`, en memoria, WASD pasa a moverse y Esc a cerrar.

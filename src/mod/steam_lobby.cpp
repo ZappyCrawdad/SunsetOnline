@@ -9,6 +9,7 @@
 #include "game/steam_lobby_api.hpp"
 #include "mod/chaos_lobby.hpp"
 #include "mod/chaos_session.hpp"
+#include "mod/direct_join.hpp"
 #include "mod/group_wait.hpp"
 #include "mod/hud_notice.hpp"
 #include "mod/lan_experiment.hpp"
@@ -447,6 +448,9 @@ void Tick() {
   }
   if (game::IsCurrentMode(g_exe, game::GameMode::Gameplay)) {
     g_inviteWaiting = false;  // Ya está en una partida: se une desde ahí, sin pasar por la sala.
+  }
+  if (direct_join::Active()) {
+    g_joinAt.reset();  // Se une desde el menú, sin pasar por su propia partida.
   }
   // Si el anfitrión sigue en la sala de Pelotón Caos, todavía no hay partida a la que unirse.
   const bool hostReady = g_hostStage != HostStage::Lobby;

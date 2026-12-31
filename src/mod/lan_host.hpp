@@ -25,6 +25,11 @@ bool JoinFoundRoomFromGameplay();
 // El jugador cambió de papel en el menú principal: vuelve a crear la partida del
 // menú (de red o local) con el papel nuevo. Desde cualquier hilo.
 void RehostFromMenu();
+bool RehostPending();
+
+// Desde el menú principal: se une a la partida encontrada en vez de crear la del menú. Solo si
+// el personaje ya está leído (ver direct_join.hpp).
+void JoinFoundRoomFromMenu();
 
 class LanHost {
  public:

@@ -110,9 +110,9 @@ bool HostDetour(void* gameNet, void* onResult) {
     return GameFunction<GameNetHostFn>(kGameNetManagerHostRva)(gameNet, onResult);
   }
   if (JoinsFromGameplay(lan_role::Current())) {
-    // Segunda vez: el intento de unirse desde la partida devolvió el juego al
-    // menú. Ahora el mundo ya se preparó una vez, así que nos unimos aquí,
-    // igual que el papel Join pero con todo inicializado.
+    // Venimos de una partida (el intento de unirse desde ella devolvió el juego al
+    // menú, o lo pidió direct_join). El mundo ya se preparó una vez, así que nos
+    // unimos aquí, igual que el papel Join pero con todo inicializado.
     log::Info("[LAN] El juego quiere hospedar otra vez (vuelta {}): ahora me uno a la partida encontrada...",
               g_hostCalls);
     g_joinRequested = false;  // Un solo intento por petición.
@@ -154,6 +154,12 @@ void RehostWhenReady() {
 }  // namespace
 
 void RehostFromMenu() { g_rehostRequested = true; }
+bool RehostPending() { return g_rehostRequested; }
+
+void JoinFoundRoomFromMenu() {
+  g_joinRequested = true;
+  RehostFromMenu();
+}
 
 bool JoinFoundRoomFromGameplay() {
   if (!g_gameNet) {

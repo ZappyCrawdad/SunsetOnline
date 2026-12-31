@@ -1,11 +1,17 @@
 #include "mod/player_guard.hpp"
 #include "game/component.hpp"
+#include "game/game_info.hpp"
+#include "game/loading_screen.hpp"
 #include "game/players.hpp"
+#include "game/session.hpp"
 #include "mod/chaos_session.hpp"
+#include "mod/frame_events.hpp"
+#include "mod/spawn_settle.hpp"
 
 #include "core/log.hpp"
 #include "core/memory.hpp"
 
+#include <chrono>
 #include <cmath>
 
 #include <windows.h>
@@ -39,6 +45,7 @@ constexpr float kFellBelow = -40.0F;       // La ciudad está entre 10 y 90 m de
 constexpr float kRescueHeight = 1.0F;      // Lo devolvemos un poco por encima del suelo.
 constexpr float kSecondsBetweenRescues = 3.0F;
 constexpr int kMaxRescues = 5;
+constexpr auto kCoverPatience = std::chrono::seconds(20);  // La carga y la espera del suelo juntas duran mucho menos.
 constexpr float kReportSeconds = 1.0F;     // Cada cuánto apuntamos la posición...
 constexpr int kReportsPerSpawn = 10;       // ...y cuántas veces tras aparecer.
 
@@ -56,6 +63,10 @@ int g_rescues = 0;
 float g_sinceRescue = 0;
 float g_sinceReport = 0;
 int g_reports = 0;
+SpawnSettle g_settle;     // Solo al empezar la partida, no al reaparecer.
+std::chrono::steady_clock::time_point g_coveredSince{};
+bool g_covered = false;   // Tenemos puesta la pantalla de carga.
+int g_putBacks = 0;
 
 template <class Fn>
 Fn GameFunction(uintptr_t rva) {
@@ -109,9 +120,52 @@ void Rescue(void* actor, const Vec3& from) {
             from[1], from[2], g_rescues, kMaxRescues);
 }
 
+// Los invitados no tienen activa la sesión de Pelotón Caos: solo están en la partida de otro.
+bool InChaos() { return chaos_session::Active() || game::session::IsChaosSquad(g_exeBase); }
+
+void Uncover() {
+  g_settle.Stop();
+  if (g_covered) {
+    g_covered = false;
+    game::loading_screen::Release(g_exeBase);
+  }
+}
+
+// La partida empieza, pero quizá el suelo aún no existe. Con la pantalla de carga puesta,
+// lo devolvemos a su sitio hasta que se quede de pie.
+void Settle(void* actor, const Vec3& now, float dt) {
+  switch (g_settle.Sample(now, dt, game::IsCurrentMode({g_exeBase}, game::GameMode::Gameplay))) {
+    case SpawnSettle::Result::Waiting:
+      return;
+    case SpawnSettle::Result::PutBack:
+      if (WarpToSpawn(actor)) {
+        ++g_putBacks;
+      }
+      return;
+    case SpawnSettle::Result::Standing:
+      log::Info("[Jugador] De pie en ({:.1f}, {:.1f}, {:.1f}); quito la pantalla de carga. Sin suelo: {} veces", now[0], now[1],
+                now[2], g_putBacks);
+      break;
+    case SpawnSettle::Result::GaveUp:
+      log::Warn("[Jugador] El suelo no llega en ({:.1f}, {:.1f}, {:.1f}); quito la pantalla de carga", now[0], now[1], now[2]);
+      break;
+  }
+  Uncover();
+}
+
+// Si la partida se corta mientras esperamos el suelo, nadie más quitaría la pantalla de carga.
+void OnFrame() {
+  if (g_covered && (!game::session::InGame(g_exeBase) || std::chrono::steady_clock::now() - g_coveredSince > kCoverPatience)) {
+    Uncover();
+  }
+}
+
 }  // namespace
 
-void Init(uintptr_t exeBase) { g_exeBase = exeBase; }
+void Init(uintptr_t exeBase) {
+  g_exeBase = exeBase;
+  frame_events::Subscribe(&OnFrame);
+}
 
 void OnSpawn(const Matrix& where) {
   g_spawn = where;
@@ -124,6 +178,16 @@ void OnSpawn(const Matrix& where) {
   g_sinceRescue = 0;
   g_sinceReport = 0;
   g_reports = 0;
+  if (!InChaos() || !game::IsCurrentMode({g_exeBase}, game::GameMode::Loading)) {
+    return;
+  }
+  g_putBacks = 0;
+  g_settle.Begin(PositionOf(where));
+  if (!g_covered) {
+    g_covered = true;
+    g_coveredSince = std::chrono::steady_clock::now();
+    game::loading_screen::Request(g_exeBase);
+  }
 }
 
 void WarpDetour(void* processor, const Matrix* where, uint8_t flags, void* attachedTo, uint32_t extra) {
@@ -131,7 +195,7 @@ void WarpDetour(void* processor, const Matrix* where, uint8_t flags, void* attac
   RtlCaptureStackBackTrace(1, 4, callers, nullptr);
   auto rva = [&](int i) { return callers[i] ? reinterpret_cast<uintptr_t>(callers[i]) - g_exeBase : 0; };
   const Vec3 target = PositionOf(*where);
-  const bool blocked = chaos_session::Active() && g_hasSpawn && Distance(target, Vec3{}) < kCenterRadius;
+  const bool blocked = InChaos() && g_hasSpawn && Distance(target, Vec3{}) < kCenterRadius;
   log::Info("[Jugador] Teletransporte a ({:.1f}, {:.1f}, {:.1f}){} | pedido desde +0x{:X}, +0x{:X}, +0x{:X}, +0x{:X}", target[0],
             target[1], target[2], blocked ? " IGNORADO: es el centro del mapa" : "", rva(0), rva(1), rva(2), rva(3));
   if (!blocked) {
@@ -140,7 +204,7 @@ void WarpDetour(void* processor, const Matrix* where, uint8_t flags, void* attac
 }
 
 void Update(float dt) {
-  if (!chaos_session::Active() || !g_hasSpawn) {
+  if (!g_hasSpawn || !InChaos()) {
     return;
   }
   void* actor = game::players::ActorOf(g_exeBase, game::players::LocalHandle(g_exeBase));
@@ -168,6 +232,10 @@ void Update(float dt) {
   g_last = now;
   g_hasLast = true;
 
+  if (g_settle.Active()) {
+    Settle(actor, now, dt);
+    return;
+  }
   const bool fell = now[1] < kFellBelow;
   if (fell && g_rescues < kMaxRescues && g_sinceRescue >= kSecondsBetweenRescues) {
     Rescue(actor, now);
