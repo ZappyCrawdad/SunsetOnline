@@ -16,6 +16,7 @@
 #include "mod/challenge_loading.hpp"
 #include "mod/cinematic_sync.hpp"
 #include "mod/cinematic_watch.hpp"
+#include "mod/fall_rescue.hpp"
 #include "mod/fast_travel.hpp"
 #include "mod/frame_events.hpp"
 #include "mod/chaos_squad.hpp"
@@ -41,6 +42,9 @@
 #include "mod/steam_lobby.hpp"
 #include "mod/menu_files.hpp"
 #include "mod/mission_limits.hpp"
+#include "mod/own_pace.hpp"
+#include "mod/respawn.hpp"
+#include "mod/scene_voices.hpp"
 #include "mod/mission_watcher.hpp"
 #include "mod/net_watcher.hpp"
 #include "mod/ui_watcher.hpp"
@@ -294,6 +298,10 @@ DWORD WINAPI ModMain(LPVOID self) {
   so::people_watch::Init(exe->base);
   so::player_map::Init(exe->base);
   so::mission_limits::Init(exe->base);
+  so::own_pace::Init(exe->base);
+  so::respawn::Init(exe->base);
+  so::scene_voices::Init(exe->base);
+  so::fall_rescue::Init(exe->base);
   so::wardrobe_watch::Init(exe->base);
   so::session_saver::Init(*exe);
 
@@ -376,6 +384,9 @@ DWORD WINAPI ModMain(LPVOID self) {
       so::people_watch::Tick();
       so::player_map::Tick();
       so::mission_limits::Tick();
+      so::own_pace::Tick();
+      so::respawn::Tick();
+      so::scene_voices::Tick();
     }
     if (globals) {
       globals->Tick();

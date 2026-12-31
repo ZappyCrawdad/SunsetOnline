@@ -5,6 +5,7 @@
 #include "game/session.hpp"
 #include "mod/challenge_loading.hpp"
 #include "mod/frame_events.hpp"
+#include "mod/own_pace.hpp"
 
 #include <array>
 #include <cstddef>
@@ -82,6 +83,11 @@ void ScriptFadeOutDetour(void* action, const void* data) {
   log::Info("[Pantalla] Un guion funde a negro (jugadores en la partida: {})", players);
   // Sin los otros dos desvíos no sabríamos para quién es el negro.
   const bool canTell = g_originalShowMissionStart && g_originalScriptFadeIn;
+  if (canTell && own_pace::Apart()) {
+    log::Info("[Pantalla] El anfitrión está lejos: su negro no se ve en esta PC");
+    g_darkness = Darkness::Released;
+    return;
+  }
   g_darkness = canTell && players > 1 ? Darkness::Waiting : Darkness::None;
   g_originalScriptFadeOut(action, data);
 }

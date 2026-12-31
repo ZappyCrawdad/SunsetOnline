@@ -11,9 +11,12 @@
 //
 // Idea y direcciones: Sunset Overdrive Reborn (MIT), ver THIRD-PARTY-NOTICES.md.
 
+#include "game/actors.hpp"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <vector>
 
 namespace so::scene_cast {
 
@@ -26,5 +29,8 @@ void Tick();
 // Busca en esta PC a los personajes de una escena que llega por la red. Devuelve `data`
 // si no hay nada que traducir, o una copia ya traducida, guardada en `copy`.
 void* FindCast(void* data, SceneData& copy);
+
+// Los personajes de una escena ya traducida que están en esta PC.
+std::vector<game::actors::Actor*> ActorsIn(void* data);
 
 }  // namespace so::scene_cast

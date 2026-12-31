@@ -87,6 +87,13 @@ aparte de su propia partida.
   viajó, sin cancelar la misión en marcha.
 - **Alejarse de una misión (`mission_limits.cpp`).** Muchas misiones fracasan si un jugador se aleja de su objetivo, y el juego revisa a todos.
   El mod hace que solo cuente el que está mejor situado: la misión fracasa cuando ya no queda nadie cerca.
+- **Cada quien a su ritmo (`own_pace.cpp`).** Los guiones de una misión ponen la escena, funden a negro y llevan a todos al mismo lugar. Si
+  un invitado está a más de 60 metros del anfitrión y de la escena, su PC se salta las tres cosas. Si está cerca, participa como siempre.
+- **Reaparecer (`respawn.cpp`, `fall_rescue.cpp`).** El juego usa el último punto de control de la misión, que es del anfitrión. El mod elige
+  para el invitado que anda lejos el punto más cercano de la ciudad que tiene cargada. Si alguien atraviesa el suelo, vuelve al último
+  lugar donde estuvo de pie.
+- **Voces de las escenas (`scene_voices.cpp`).** Cada PC pone la escena con su propio personaje, pero el juego mandaba sus diálogos a las
+  demás y se escuchaban dos voces. El mod dice esos diálogos solo en la PC de cada quien.
 
 ## Los jugadores en el mapa
 

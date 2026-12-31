@@ -9,6 +9,7 @@
 #include <compare>
 #include <cstddef>
 #include <span>
+#include <vector>
 
 namespace so::mission_limits {
 namespace {
@@ -63,7 +64,7 @@ bool g_heroesHooked = false;
 CheckFn g_check = nullptr;
 // Solo en el hilo del juego.
 const uint8_t* g_limit = nullptr;   // El que se está revisando ahora.
-const uint8_t* g_logged = nullptr;  // El último que salió en el registro.
+std::vector<const uint8_t*> g_logged;  // Los que ya salieron en el registro.
 
 template <class Fn>
 Fn Game(uintptr_t rva) {
@@ -110,8 +111,8 @@ Heroes* GetHeroes(void* system, bool everyone) {
   static Heroes best;
   best.list[0] = *std::ranges::min_element(std::span(heroes->list).first(heroes->count), {}, placeOf);
   best.count = 1;
-  if (g_logged != g_limit) {
-    g_logged = g_limit;
+  if (std::ranges::find(g_logged, g_limit) == g_logged.end()) {
+    g_logged.push_back(g_limit);
     log::Info("[Límites] La misión no deja alejarse de su objetivo: de {} jugadores solo cuenta el más cercano", heroes->count);
   }
   return &best;

@@ -1,5 +1,6 @@
 #include "mod/player_guard.hpp"
 #include "game/component.hpp"
+#include "game/players.hpp"
 #include "mod/chaos_session.hpp"
 
 #include "core/log.hpp"
@@ -23,22 +24,6 @@ const std::array<uint8_t, 10> kWarpExpected{
 void (*g_originalWarp)(void*, const Matrix*, uint8_t, void*, uint32_t) = nullptr;
 
 namespace {
-
-// Recorrer los jugadores de la partida, igual que lo hace el juego:
-//   Begin(lista, &it); IsValid(&it); Resolve(&it.handle) -> jugador
-//   GetActorId(jugador, &id); FindActor(tabla, id) -> actor
-constexpr uintptr_t kPlayerListRva = 0x3539700;
-constexpr uintptr_t kPlayersBeginRva = 0x12A9030;
-constexpr uintptr_t kPlayersIsValidRva = 0x12A91B0;
-constexpr uintptr_t kResolveHandleRva = 0x198BF80;
-constexpr uintptr_t kPlayerActorIdRva = 0x12A9D10;
-constexpr uintptr_t kActorTableRva = 0x316BD50;
-constexpr uintptr_t kFindActorRva = 0x1290530;
-struct PlayerIterator {
-  void* list;
-  uint32_t handle;
-  int32_t index;
-};
 
 // GetPosition(actor) -> float[3].
 constexpr uintptr_t kActorPositionRva = 0x1CE1C0;
@@ -80,23 +65,6 @@ Fn GameFunction(uintptr_t rva) {
 Vec3 PositionOf(const Matrix& matrix) { return {matrix[12], matrix[13], matrix[14]}; }
 
 float Distance(const Vec3& a, const Vec3& b) { return std::hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); }
-
-// El personaje del primer jugador (el de esta PC), o nullptr si aún no existe.
-void* FindLocalActor() {
-  PlayerIterator it{};
-  GameFunction<void* (*)(void*, PlayerIterator*)>(kPlayersBeginRva)(reinterpret_cast<void*>(g_exeBase + kPlayerListRva), &it);
-  if (!GameFunction<bool (*)(PlayerIterator*)>(kPlayersIsValidRva)(&it)) {
-    return nullptr;
-  }
-  void* player = GameFunction<void* (*)(uint32_t*)>(kResolveHandleRva)(&it.handle);
-  if (!player) {
-    return nullptr;
-  }
-  uint32_t id = 0;
-  GameFunction<uint32_t* (*)(void*, uint32_t*)>(kPlayerActorIdRva)(player, &id);
-  return id != 0 ? GameFunction<void* (*)(void*, uint32_t)>(kFindActorRva)(reinterpret_cast<void*>(g_exeBase + kActorTableRva), id)
-                 : nullptr;
-}
 
 // Lleva al jugador a su punto de aparición. false si aún no se puede.
 bool WarpToSpawn(void* actor) {
@@ -175,7 +143,7 @@ void Update(float dt) {
   if (!chaos_session::Active() || !g_hasSpawn) {
     return;
   }
-  void* actor = FindLocalActor();
+  void* actor = game::players::ActorOf(g_exeBase, game::players::LocalHandle(g_exeBase));
   if (!actor) {
     return;
   }

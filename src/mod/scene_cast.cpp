@@ -134,6 +134,17 @@ void* FindCast(void* data, SceneData& copy) {
   return copy.data();
 }
 
+std::vector<Actor*> ActorsIn(void* data) {
+  std::vector<Actor*> found;
+  const size_t count = RoleCount(static_cast<const uint8_t*>(data));
+  for (size_t i = 0; count <= kMaxRoles && i < count; ++i) {
+    if (Actor* a = actors::FindByRef(g_base, RolesOf(static_cast<uint8_t*>(data))[i].actor)) {
+      found.push_back(a);
+    }
+  }
+  return found;
+}
+
 void Init(uintptr_t exeBase) { g_base = exeBase; }
 
 void Tick() {

@@ -35,6 +35,19 @@ inline uint32_t LocalHandle(uintptr_t exeBase) {
   return reinterpret_cast<bool (*)(Iterator*)>(exeBase + kIsLocalValidRva)(&it) ? it.handle : 0;
 }
 
+// El personaje de un jugador, o nullptr si todavía no tiene, por ejemplo mientras carga la ciudad.
+inline void* ActorOf(uintptr_t exeBase, uint32_t handle) {
+  void* player = handle ? reinterpret_cast<void* (*)(uint32_t*)>(exeBase + kResolveHandleRva)(&handle) : nullptr;
+  if (!player) {
+    return nullptr;
+  }
+  uint32_t id = 0;
+  reinterpret_cast<uint32_t* (*)(void*, uint32_t*)>(exeBase + kActorIdRva)(player, &id);
+  return id != 0 ? reinterpret_cast<void* (*)(void*, uint32_t)>(exeBase + kFindActorRva)(
+                       reinterpret_cast<void*>(exeBase + kActorTableRva), id)
+                 : nullptr;
+}
+
 // Llama a fn(número del jugador, posición) con cada uno. La posición es nullptr si
 // todavía no tiene personaje, por ejemplo mientras carga la ciudad.
 template <class Fn>
@@ -43,14 +56,8 @@ void ForEach(uintptr_t exeBase, Fn fn) {
   reinterpret_cast<void* (*)(void*, Iterator*)>(exeBase + kBeginRva)(
       reinterpret_cast<void*>(exeBase + session::kPlayerListRva), &it);
   while (reinterpret_cast<bool (*)(Iterator*)>(exeBase + kIsValidRva)(&it)) {
-    if (void* player = reinterpret_cast<void* (*)(uint32_t*)>(exeBase + kResolveHandleRva)(&it.handle)) {
-      uint32_t id = 0;
-      reinterpret_cast<uint32_t* (*)(void*, uint32_t*)>(exeBase + kActorIdRva)(player, &id);
-      void* actor = id != 0 ? reinterpret_cast<void* (*)(void*, uint32_t)>(exeBase + kFindActorRva)(
-                                  reinterpret_cast<void*>(exeBase + kActorTableRva), id)
-                            : nullptr;
-      fn(it.handle, actor ? reinterpret_cast<const float* (*)(void*)>(exeBase + kActorPositionRva)(actor) : nullptr);
-    }
+    void* actor = ActorOf(exeBase, it.handle);
+    fn(it.handle, actor ? reinterpret_cast<const float* (*)(void*)>(exeBase + kActorPositionRva)(actor) : nullptr);
     reinterpret_cast<void* (*)(Iterator*)>(exeBase + kNextRva)(&it);
   }
 }
