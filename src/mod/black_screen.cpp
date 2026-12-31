@@ -10,7 +10,9 @@
 #include "mod/own_pace.hpp"
 
 #include <array>
+#include <chrono>
 #include <cstddef>
+#include <optional>
 
 namespace so::black_screen {
 namespace {
@@ -43,6 +45,22 @@ constexpr std::array<uint8_t, 10> kShowMissionStartExpected{
     0x48, 0x89, 0x6C, 0x24, 0x10,  // mov [rsp+0x10], rbp
 };
 
+// --- El telón ----------------------------------------------------------------------
+// Otro negro, aparte del fundido: tapa la ciudad y deja ver encima la pantalla de la tarea.
+// Lo pone un guion en todas las PCs, pero lo quita esa pantalla al cerrarse: donde no se
+// abre, se quedaría para siempre.
+constexpr uintptr_t kScriptCurtainShowRva = 0x275240;
+constexpr uintptr_t kScriptCurtainHideRva = 0x275270;
+constexpr std::array<uint8_t, 11> kScriptCurtainExpected{
+    0x40, 0x53,              // push rbx
+    0x48, 0x83, 0xEC, 0x20,  // sub rsp, 0x20
+    0x33, 0xC9,              // xor ecx, ecx
+    0x48, 0x8B, 0xDA,        // mov rbx, rdx
+};
+constexpr uintptr_t kGetHudRva = 0x52B7D0;          // (jugador de esta PC) -> HUD
+constexpr uintptr_t kHideHudFullBlackRva = 0x52F940;  // (HUD, segundos, retraso). Si no hay telón, no hace nada.
+constexpr auto kCurtainPatience = std::chrono::seconds(3);
+
 // Damos este tiempo a la pantalla de la tarea para abrirse antes de quitar el negro.
 constexpr float kPatienceSeconds = 1.0f;
 constexpr float kChallengePatienceSeconds = 5.0f;
@@ -55,6 +73,7 @@ constexpr uintptr_t kMissionStartScreenRva = 0x3C19830;
 constexpr size_t kScreenStateOffset = 0x74;
 constexpr int32_t kScreenClosed = 1;
 
+using Clock = std::chrono::steady_clock;
 using ScriptFadeFn = void (*)(void* action, const void* data);
 using ShowMissionStartFn = void (*)(void* missionManager, uint32_t mission);
 
@@ -74,6 +93,12 @@ enum class Darkness {
   Released,  // Era para otra PC y ya quitamos el negro.
 };
 Darkness g_darkness = Darkness::None;
+
+bool g_curtainShowHooked = false;
+bool g_curtainHideHooked = false;
+ScriptFadeFn g_originalCurtainShow = nullptr;
+ScriptFadeFn g_originalCurtainHide = nullptr;
+std::optional<Clock::time_point> g_curtainSince;  // Hay un telón y su tarea aún no se abre aquí.
 
 template <class T>
 T& Field(void* object, size_t offset) {
@@ -111,9 +136,48 @@ void ScriptFadeInDetour(void* action, const void* data) {
   g_originalScriptFadeIn(action, data);
 }
 
+void CurtainShowDetour(void* action, const void* data) {
+  // Sin vigilar la pantalla de la tarea no sabríamos para quién es el telón.
+  const bool watch = g_originalShowMissionStart && !game::session::PlayingAlone(g_exeBase) && !game::session::IsChaosSquad(g_exeBase);
+  if (watch && own_pace::Apart()) {
+    log::Info("[Pantalla] Un guion pone el telón negro de una tarea; es de otro jugador que está lejos y no se ve en esta PC");
+    return;
+  }
+  log::Info("[Pantalla] Un guion pone el telón negro de una tarea");
+  if (watch) {
+    g_curtainSince = Clock::now();
+  }
+  g_originalCurtainShow(action, data);
+}
+
+void CurtainHideDetour(void* action, const void* data) {
+  log::Info("[Pantalla] Un guion quita el telón negro");
+  g_curtainSince.reset();
+  g_originalCurtainHide(action, data);
+}
+
+void ReleaseCurtain() {
+  if (!g_curtainSince) {
+    return;
+  }
+  if (!game::IsCurrentMode({g_exeBase}, game::GameMode::Gameplay)) {
+    g_curtainSince.reset();  // El HUD se rehace con la partida.
+    return;
+  }
+  if (!own_pace::Apart() && Clock::now() - *g_curtainSince < kCurtainPatience) {
+    return;
+  }
+  g_curtainSince.reset();
+  if (void* hud = reinterpret_cast<void* (*)(int)>(g_exeBase + kGetHudRva)(0)) {
+    log::Info("[Pantalla] La tarea del telón no se abrió en esta PC; lo quito");
+    reinterpret_cast<void (*)(void*, float, float)>(g_exeBase + kHideHudFullBlackRva)(hud, kFadeSeconds, 0.0f);
+  }
+}
+
 void ShowMissionStartDetour(void* missionManager, uint32_t mission) {
   log::Info("[Pantalla] Se abre aquí la pantalla de la tarea 0x{:08X}", mission);
   own_pace::OnMissionStartHere();
+  g_curtainSince.reset();  // Desde aquí el telón es suyo: ella lo pone y lo quita.
   if (g_darkness == Darkness::Released) {
     // Tardó más de lo que esperamos, pero sí era para nosotros.
     log::Info("[Pantalla] La tarea era para esta PC; vuelvo a poner el fondo negro");
@@ -135,6 +199,7 @@ bool Stuck(void* fade) {
 }
 
 void OnFrame() {
+  ReleaseCurtain();
   void* fade = reinterpret_cast<void*>(g_exeBase + kFadeRva);
   if (g_darkness != Darkness::Waiting) {
     if (Stuck(fade)) {
@@ -185,6 +250,14 @@ void Tick() {
   if (!g_fadeInHooked) {
     g_fadeInHooked = hook::Install("Pantalla", "volver del negro de los guiones", g_exeBase + kScriptFadeInRva,
                                    kScriptFadeExpected, &ScriptFadeInDetour, &g_originalScriptFadeIn);
+  }
+  if (!g_curtainShowHooked) {
+    g_curtainShowHooked = hook::Install("Pantalla", "telón negro de las tareas", g_exeBase + kScriptCurtainShowRva,
+                                        kScriptCurtainExpected, &CurtainShowDetour, &g_originalCurtainShow);
+  }
+  if (!g_curtainHideHooked) {
+    g_curtainHideHooked = hook::Install("Pantalla", "quitar el telón negro", g_exeBase + kScriptCurtainHideRva,
+                                        kScriptCurtainExpected, &CurtainHideDetour, &g_originalCurtainHide);
   }
 }
 

@@ -84,7 +84,9 @@ aparte de su propia partida.
 
 - **Pantallas en negro (`black_screen.cpp`, `challenge_loading.cpp`).** Las tareas y los desafíos tapan la pantalla de todos, pero solo la
   destapan en la PC de quien los abrió. El mod la quita en las demás. En la historia en grupo, también quita un negro que dure más de
-  8 segundos sin una carga ni una pantalla de misión que lo explique.
+  8 segundos sin una carga ni una pantalla de misión que lo explique. El juego tiene dos negros distintos: el fundido de toda la pantalla y un
+  telón que va encima de la ciudad pero debajo de las ventanas (`ShowHUDFullBlack`). El telón lo quita la ventana de la misión al cerrarse,
+  así que en la PC donde esa ventana no se abre hay que quitarlo aparte.
 - **Viaje rápido (`fast_travel.cpp`).** El original vuelve a cargar la ciudad para todos. En grupo, el mod mueve solo al personaje de quien
   viajó, sin cancelar la misión en marcha.
 - **Alejarse de una misión (`mission_limits.cpp`).** Muchas misiones fracasan si un jugador se aleja de su objetivo, y el juego revisa a todos.
