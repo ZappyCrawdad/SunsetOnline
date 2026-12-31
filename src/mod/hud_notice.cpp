@@ -6,8 +6,10 @@
 #include "mod/frame_events.hpp"
 #include "mod/menu_texts.hpp"
 
-#include <atomic>
 #include <cstddef>
+#include <mutex>
+#include <utility>
+#include <vector>
 
 namespace so::hud_notice {
 namespace {
@@ -19,20 +21,33 @@ constexpr size_t kMessagesOffset = 0x1F8;
 constexpr uintptr_t kAddNoticeRva = 0x53AED0;
 
 uintptr_t g_base = 0;
-std::atomic<NoticeFn> g_pending{nullptr};
+std::mutex g_mutex;
+std::vector<NoticeFn> g_pending;
+
+bool AnyPending() {
+  std::lock_guard lock(g_mutex);
+  return !g_pending.empty();
+}
 
 void OnFrame() {
-  if (!g_pending || chaos_lobby::IsOpen() || !game::IsCurrentMode({g_base}, game::GameMode::Gameplay)) {
+  if (!AnyPending() || chaos_lobby::IsOpen() || !game::IsCurrentMode({g_base}, game::GameMode::Gameplay)) {
     return;
   }
   uint8_t* hud = reinterpret_cast<uint8_t* (*)(int)>(g_base + kGetHudRva)(0);
   if (!hud) {
     return;
   }
-  const Notice notice = g_pending.exchange(nullptr)(menu_texts::InSpanish());
-  log::Info("[Aviso] {}: {}", notice.title, notice.text);
-  reinterpret_cast<void (*)(void*, const char*, const char*)>(g_base + kAddNoticeRva)(
-      hud + kMessagesOffset, notice.title.c_str(), notice.text.c_str());
+  std::vector<NoticeFn> ready;
+  {
+    std::lock_guard lock(g_mutex);
+    ready.swap(g_pending);
+  }
+  for (const NoticeFn& makeNotice : ready) {
+    const Notice notice = makeNotice(menu_texts::InSpanish());
+    log::Info("[Aviso] {}: {}", notice.title, notice.text);
+    reinterpret_cast<void (*)(void*, const char*, const char*)>(g_base + kAddNoticeRva)(
+        hud + kMessagesOffset, notice.title.c_str(), notice.text.c_str());
+  }
 }
 
 }  // namespace
@@ -42,6 +57,9 @@ void Init(uintptr_t exeBase) {
   frame_events::Subscribe(&OnFrame);
 }
 
-void Show(NoticeFn notice) { g_pending = notice; }
+void Show(NoticeFn notice) {
+  std::lock_guard lock(g_mutex);
+  g_pending.push_back(std::move(notice));
+}
 
 }  // namespace so::hud_notice

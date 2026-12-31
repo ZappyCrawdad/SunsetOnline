@@ -114,6 +114,8 @@ aparte de su propia partida.
   demás y se escuchaban dos voces. El mod dice esos diálogos solo en la PC de cada quien.
   Lo que dice alguien lejano durante la misión de otro jugador se deja correr en silencio y sin subtítulos: no se puede saltar, porque el
   guion de la misión espera a que la frase termine.
+- **Avisos de entrada y salida (`player_notices.cpp`).** Cada PC revisa la lista de jugadores del juego dos veces por segundo y enseña
+  quién se unió o se fue con el cartel que el juego usa para Pelotón Caos (`hud_notice.cpp`). Vale para Steam y para la red local.
 - **Misiones que empieza un invitado (`guest_missions.cpp`).** Los guiones solo corren en la PC del anfitrión y siempre nombran a su
   personaje. Si la misión es de un invitado lejano, el mod abre la pantalla de inicio en la PC del invitado y le avisa al anfitrión cuando
   acepta o cuando la abandona (el juego solo deja abandonar al anfitrión). Los avisos viajan por la sala de Steam (tema 9); sin sala, todo

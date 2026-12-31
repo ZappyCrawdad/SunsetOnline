@@ -46,6 +46,7 @@
 #include "mod/mission_limits.hpp"
 #include "mod/own_pace.hpp"
 #include "mod/player_freedom.hpp"
+#include "mod/player_notices.hpp"
 #include "mod/guest_missions.hpp"
 #include "mod/return_place.hpp"
 #include "mod/scene_bystander.hpp"
@@ -310,6 +311,7 @@ DWORD WINAPI ModMain(LPVOID self) {
   so::own_pace::Init(exe->base);
   so::scene_bystander::Init(exe->base);
   so::player_freedom::Init(exe->base);
+  so::player_notices::Init(exe->base);
   so::guest_missions::Init(exe->base);
   so::return_place::Init(exe->base);
   so::hud_notice::Init(exe->base);

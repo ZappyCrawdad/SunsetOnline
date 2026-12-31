@@ -1,6 +1,7 @@
 #include "mod/scene_bystander.hpp"
 
 #include "core/byte_patch.hpp"
+#include "core/hook_installer.hpp"
 #include "core/log.hpp"
 #include "game/session.hpp"
 #include "mod/own_pace.hpp"
@@ -33,15 +34,20 @@ static_assert(sizeof(Heroes::Entry) == 0x10 && offsetof(Heroes, local) == 0x80 &
 using FillHeroesFn = void (*)(Heroes* heroes);
 
 // --- La cámara --------------------------------------------------------------------
-// CinematicCameraComponent::OnEnable(cámara): le da la cámara de la escena al jugador. Al
-// terminar, el juego ya cuenta con que pueda no haberla dado.
-constexpr uintptr_t kEnableCameraSlotRva = 0x24DC678 + 14 * sizeof(void*);
+// CinematicCameraComponent::OnEnable(cámara): le da la cámara de la escena al jugador. La usan dos
+// tipos de cámara. Al terminar, el juego ya cuenta con que pueda no haberla dado.
 constexpr uintptr_t kEnableCameraRva = 0x61F870;
+constexpr std::array<uint8_t, 10> kEnableCameraExpected{
+    0x48, 0x89, 0x5C, 0x24, 0x08,  // mov [rsp+0x08], rbx
+    0x57,                          // push rdi
+    0x48, 0x83, 0xEC, 0x60,        // sub rsp, 0x60
+};
 using EnableCameraFn = void (*)(void* camera);
 
 uintptr_t g_base = 0;
 bool g_heroesDone = false;
-bool g_cameraDone = false;
+bool g_cameraHooked = false;
+EnableCameraFn g_enableCamera = nullptr;
 
 // En un invitado la escena ajena ni siquiera se crea.
 bool Bystander() { return own_pace::Apart() && game::session::IsHost(g_base); }
@@ -70,14 +76,15 @@ void EnableCameraDetour(void* camera) {
     log::Info("[Escena] Conservo mi cámara durante la escena de otro jugador");
     return;
   }
-  reinterpret_cast<EnableCameraFn>(g_base + kEnableCameraRva)(camera);
+  g_enableCamera(camera);
 }
 
 // Devuelve true cuando ya no hay que volver a intentarlo.
-bool Replace(uintptr_t slot, uintptr_t original, const void* replacement, const char* what) {
-  const auto result = hook::ReplaceFunctionPointer(g_base + slot, g_base + original, reinterpret_cast<uintptr_t>(replacement));
+bool ReplaceCast() {
+  const auto result = hook::ReplaceFunctionPointer(g_base + kFillHeroesSlotRva, g_base + kFillHeroesRva,
+                                                   reinterpret_cast<uintptr_t>(&FillHeroesDetour));
   if (result == hook::PatchResult::Failed) {
-    log::Error("[Escena] No pude cambiar {}; el anfitrión verá las escenas de los invitados", what);
+    log::Error("[Escena] No pude cambiar el reparto de las escenas; el anfitrión saldrá en las de los invitados");
   }
   return result != hook::PatchResult::NotReady;
 }
@@ -87,10 +94,11 @@ bool Replace(uintptr_t slot, uintptr_t original, const void* replacement, const 
 void Init(uintptr_t exeBase) { g_base = exeBase; }
 
 void Tick() {
-  g_heroesDone = g_heroesDone || Replace(kFillHeroesSlotRva, kFillHeroesRva, reinterpret_cast<const void*>(&FillHeroesDetour),
-                                         "el reparto de las escenas");
-  g_cameraDone = g_cameraDone || Replace(kEnableCameraSlotRva, kEnableCameraRva,
-                                         reinterpret_cast<const void*>(&EnableCameraDetour), "la cámara de las escenas");
+  g_heroesDone = g_heroesDone || ReplaceCast();
+  if (!g_cameraHooked) {
+    g_cameraHooked = hook::Install("Escena", "la cámara de las escenas", g_base + kEnableCameraRva, kEnableCameraExpected,
+                                   &EnableCameraDetour, &g_enableCamera);
+  }
 }
 
 }  // namespace so::scene_bystander
