@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(SunsetOnline VERSION 0.98.5 LANGUAGES CXX)
+project(SunsetOnline VERSION 0.99.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -35,8 +35,11 @@ add_library(SunsetOnline SHARED
   src/mod/lan_role.cpp
   src/mod/chaos_squad.cpp
   src/game/missions.cpp
+  src/game/save_file.cpp
+  src/game/save_folder.cpp
   src/mod/actor_pool.cpp
   src/mod/zone_keeper.cpp
+  src/mod/bigger_tables.cpp
   src/mod/black_screen.cpp
   src/mod/challenge_loading.cpp
   src/mod/cinematic_sync.cpp
@@ -85,6 +88,7 @@ add_library(SunsetOnline SHARED
   src/mod/own_saves.cpp
   src/mod/save_keeper.cpp
   src/mod/session_saver.cpp
+  src/mod/session_saves.cpp
 )
 target_include_directories(SunsetOnline PRIVATE src)
 target_compile_definitions(SunsetOnline PRIVATE

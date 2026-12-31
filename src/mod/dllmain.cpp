@@ -11,6 +11,7 @@
 #include "core/instance.hpp"
 #include "mod/actor_pool.hpp"
 #include "mod/zone_keeper.hpp"
+#include "mod/bigger_tables.hpp"
 #include "mod/black_screen.hpp"
 #include "mod/challenge_loading.hpp"
 #include "mod/cinematic_sync.hpp"
@@ -218,12 +219,20 @@ DWORD WINAPI ModMain(LPVOID self) {
   }
   so::log::Info("Versión del juego soportada (0x{:08X})", timestamp);
 
-  // Lo primero: que el juego no llegue a usar la partida original.
+  // Esto corre contra el arranque del motor: va antes que nada.
+  if (cfg.biggerTables) {
+    so::bigger_tables::Init(exe->base);
+  }
+
+  // Que el juego no llegue a usar la partida original.
   if (cfg.ownSaves) {
     so::own_saves::Init(*exe, dir);
   } else {
     so::log::Info("[Partidas] El juego usa tu partida normal (carpeta_propia = 0)");
   }
+
+  // Recupera la sesión que no terminó bien, antes de que el juego lea las partidas.
+  so::save_keeper::Init(*exe, dir, instance);
 
   // Prueba del buscador: si encuentra este texto, sabemos que funciona.
   if (const auto hit = so::memory::FindString(*exe, "-auto_network_game")) {
@@ -284,7 +293,6 @@ DWORD WINAPI ModMain(LPVOID self) {
   so::people_watch::Init(exe->base);
   so::player_map::Init(exe->base);
   so::wardrobe_watch::Init(exe->base);
-  so::save_keeper::Init(*exe, dir);
   so::session_saver::Init(*exe);
 
   // Arreglos de errores del juego en red: siempre activos, solo tocan código conocido.

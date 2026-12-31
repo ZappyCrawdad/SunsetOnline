@@ -221,10 +221,10 @@ bool AskedForPartHostTurnedOff() {
 
 const float* FindStartDetour(void* table, uint32_t key) {
   const float* original = GameFunction<FindCheckpointFn>(kFindCheckpointRva)(table, key);
+  g_startPending = false;  // El de otra partida ya no vale, tampoco si ahora somos el anfitrión.
   if (!game::session::IsGuest(g_exe->base)) {
     return original;
   }
-  g_startPending = false;
   CopyHostParts();
   const auto host = HostPosition();
   if (!host) {

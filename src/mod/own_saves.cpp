@@ -2,6 +2,7 @@
 
 #include "core/import_hook.hpp"
 #include "core/log.hpp"
+#include "game/saves.hpp"
 
 #include <windows.h>
 
@@ -16,10 +17,7 @@ namespace {
 
 namespace fs = std::filesystem;
 
-// La ruta que el juego arma al arrancar: "<perfil>\Sunset\Saves\<usuario>\".
-constexpr uintptr_t kSavePathRva = 0x42ABC90;
-constexpr size_t kSavePathLength = 0x200;  // En letras; el juego reserva 0x400 bytes.
-constexpr std::wstring_view kSavesFolder = L"\\Sunset\\Saves\\";
+using game::saves::kFolder;
 
 using GetFolderPathFn = HRESULT(WINAPI*)(HWND, int, HANDLE, DWORD, LPWSTR);
 
@@ -78,7 +76,7 @@ HRESULT WINAPI GetFolderPathDetour(HWND window, int folder, HANDLE token, DWORD 
 void Init(const memory::Module& exe, const fs::path& modFolder) {
   g_exe = exe;
   g_profile = modFolder / L"SunsetOnline_perfil";
-  if (g_profile.wstring().size() + kSavesFolder.size() + 32 >= MAX_PATH) {
+  if (g_profile.wstring().size() + kFolder.size() + 32 >= MAX_PATH) {
     log::Warn("[Partidas] La ruta del juego es muy larga; el juego puede no encontrar su carpeta de partidas");
   }
   const HMODULE shell = GetModuleHandleW(L"shell32.dll");
@@ -95,13 +93,13 @@ void Tick() {
   if (!g_exe) {
     return;
   }
-  wchar_t current[kSavePathLength] = {};
-  const uintptr_t address = g_exe->base + kSavePathRva;
+  wchar_t current[game::saves::kPathLength] = {};
+  const uintptr_t address = g_exe->base + game::saves::kPathRva;
   if (!memory::SafeCopy(address, current, sizeof(current) - sizeof(wchar_t))) {
     return;
   }
   const std::wstring_view path(current);
-  const size_t saves = path.find(kSavesFolder);
+  const size_t saves = path.find(kFolder);
   if (saves == std::wstring_view::npos || path.substr(0, saves) == g_profile.wstring()) {
     return;
   }

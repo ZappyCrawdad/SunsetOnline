@@ -1,15 +1,14 @@
 #pragma once
 
-// Cuida los archivos de las partidas guardadas (los de la carpeta propia, ver own_saves).
+// Cuida los archivos de las partidas guardadas, sin cambiar cómo guarda el juego.
 //
-// Cada vez que el juego guarda, escribe un archivo nuevo y BORRA el anterior. Si
-// el nuevo sale mal (por ejemplo, porque el juego se cerró a medias), ya no queda
-// ninguno bueno y la campaña empieza desde cero. Con este módulo el juego nunca
-// borra una partida:
-//   - La que borra se mueve a la carpeta SunsetOnline_partidas, junto al juego.
+// Cada vez que el juego guarda, escribe un archivo nuevo y BORRA el anterior. Si el nuevo
+// sale mal, ya no queda ninguno bueno y la campaña empieza desde cero. Con este módulo:
+//   - Lo que el juego borra se mueve a SunsetOnline_partidas, junto al juego.
 //   - Si es la última completa que queda, o la que acaba de escribir, se deja donde está.
-//   - La campaña con la que entraste a Chaos Squad no se mueve hasta que vuelves
-//     a la campaña y el juego la guarda de nuevo.
+//   - Las partidas dañadas no salen en la lista: "Continuar" usa la última completa.
+//   - Al abrir el juego se copia la carpeta de partidas a SunsetOnline_respaldos.
+//   - En la partida de otro y en Pelotón Caos se guarda aparte (ver session_saves).
 
 #include "core/memory.hpp"
 
@@ -17,7 +16,8 @@
 
 namespace so::save_keeper {
 
-void Init(const memory::Module& exe, const std::filesystem::path& modFolder);
-void Tick();  // Instala el desvío cuando la tabla de funciones del juego está lista.
+// Llamar antes de que el juego lea sus partidas: recupera la sesión que no terminó.
+void Init(const memory::Module& exe, const std::filesystem::path& modFolder, int instance);
+void Tick();  // Instala los desvíos cuando la tabla de funciones del juego está lista.
 
 }  // namespace so::save_keeper

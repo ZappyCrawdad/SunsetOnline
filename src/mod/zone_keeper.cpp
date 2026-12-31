@@ -7,6 +7,7 @@
 #include "game/component.hpp"
 #include "game/players.hpp"
 #include "game/session.hpp"
+#include "mod/bigger_tables.hpp"
 #include "mod/frame_events.hpp"
 #include "mod/guest_world.hpp"
 
@@ -92,12 +93,12 @@ constexpr uintptr_t kRespawnListRva = 0x39CE520;
 constexpr size_t kCheckpointTableOffset = 0x17400;
 constexpr uintptr_t kFindCheckpointRva = 0x287440;  // (tabla, punto) -> posición, o nullptr.
 
-// El juego tiene sitio para 151552 objetos en total. Con las 7 u 8 zonas que carga un jugador
-// solo usa el 60 %. Con 19 se llenó: los objetos nuevos no se crearon y el juego se cerró.
-constexpr uintptr_t kObjectLimitRva = 0x4278760;
-constexpr uintptr_t kObjectCountRva = 0x4278764;
-constexpr uint64_t kMaxObjectPercent = 80;  // A partir de aquí no se cargan más zonas para los invitados.
+// El juego tiene un sitio fijo para cada cosa (ver bigger_tables). Con las 7 u 8 zonas que carga
+// un jugador sobra. Si una tabla se llena, lo nuevo no se crea y el juego se cierra: pasó con 19
+// zonas (modelos) y con 12 (componentes). Cuando la más llena llega a este tope, no se piden más.
+constexpr int kMaxTablePercent = 80;
 constexpr int kMaxTotalZones = 12;
+constexpr int kMaxTotalZonesEnlarged = 16;
 constexpr int kMinGuestZones = 2;  // Aunque el anfitrión ya use muchas: la que pisa el invitado y otra.
 
 // Las que ya están cargadas cuentan como un poco más cercanas, para no cambiarlas sin parar.
@@ -136,7 +137,7 @@ T Global(uintptr_t rva) {
 }
 
 bool IsRoomForMoreZones() {
-  return Global<uint32_t>(kObjectCountRva) * uint64_t{100} < Global<uint32_t>(kObjectLimitRva) * kMaxObjectPercent;
+  return bigger_tables::FindFullest(g_base).percent < kMaxTablePercent;
 }
 
 // Pide las zonas que el juego cargaría si el anfitrión estuviera donde está cada jugador.
@@ -168,7 +169,8 @@ int AddZonesAroundPlayers(void* loader, uint32_t* wanted) {
   for (size_t i = 0; i < kMaxZones / 32; ++i) {
     total += std::popcount(wanted[i]);
   }
-  const int limit = std::max(kMaxTotalZones - total, kMinGuestZones);
+  const int maxTotal = bigger_tables::Enlarged() ? kMaxTotalZonesEnlarged : kMaxTotalZones;
+  const int limit = std::max(maxTotal - total, kMinGuestZones);
   int added = 0;
   for (const auto& [distance, zone] : missing) {
     if (added < limit && !(wanted[WordOf(zone)] & BitOf(zone))) {
@@ -344,8 +346,9 @@ void ReportExtraZones() {
   const std::pair extra{g_extraForPlayers.load(std::memory_order_relaxed), g_extraForAllies.load(std::memory_order_relaxed)};
   if (extra != g_lastExtra) {
     g_lastExtra = extra;
-    log::Info("[Zonas] Mantengo cargadas de más: {} por los invitados y {} por los aliados y el punto de reaparición | objetos: {} de {}",
-              extra.first, extra.second, Global<uint32_t>(kObjectCountRva), Global<uint32_t>(kObjectLimitRva));
+    const auto fullest = bigger_tables::FindFullest(g_base);
+    log::Info("[Zonas] Mantengo cargadas de más: {} por los invitados y {} por los aliados y el punto de reaparición | tabla más llena: {}, {} de {}",
+              extra.first, extra.second, fullest.name, fullest.used, fullest.capacity);
   }
 }
 

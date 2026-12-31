@@ -1,6 +1,6 @@
 #pragma once
 
-// Guarda tu personaje cada pocos minutos mientras juegas con otros.
+// Guarda tu personaje cada pocos minutos mientras juegas con otros, y si se corta la conexión.
 //
 // Lo que ganas o gastas (dinero, munición, ropa, armas, mapas) vive en tu PC,
 // también cuando eres invitado. El juego lo guarda al terminar misiones y al

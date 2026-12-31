@@ -38,6 +38,10 @@ struct Config {
   // Zona de la ciudad para Chaos Squad cuando nadie la elige (0 = la primera).
   int chaosArea = 0;
 
+  // Tablas del juego más grandes, para que los jugadores puedan separarse (ver
+  // mod/bigger_tables.hpp). Solo se apaga si el juego no abre.
+  bool biggerTables = true;
+
   // Jugar por internet: salas e invitaciones de Steam (ver mod/steam_lobby.hpp).
   bool steamInvites = true;
 

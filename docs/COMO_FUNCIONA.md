@@ -61,7 +61,11 @@ sesión sin afectar a los demás.
 
 - **Zonas de la ciudad (`zone_keeper.cpp`).** La ciudad se carga por zonas, y cada personaje existe solo donde su zona está cargada. Un
   invitado no puede activar una zona que el anfitrión no tiene. Por eso el anfitrión carga también las zonas cercanas a los invitados, a los
-  aliados de la misión y al punto donde se reaparece. Hay un límite de 12 zonas, porque el juego tiene sitio para 151552 objetos en total.
+  aliados de la misión y al punto donde se reaparece. Cuando la tabla más llena
+  del juego llega al 80 %, no se piden más zonas.
+- **Tablas del juego (`bigger_tables.cpp`).** El juego reserva al arrancar un sitio fijo para modelos, componentes, actores y demás, pensado
+  para la ciudad alrededor de un jugador. Si se llena, se cierra. El mod las agranda antes de que arranque el motor. Se apaga con
+  `tablas_grandes=0`.
 - **Objetos (`city_sync.cpp`).** Los guiones que ponen o quitan cosas corren solo en el anfitrión, que manda la lista de cambios a los
   demás por la sala de Steam. Los objetos que un guion mueve o anima todavía no viajan.
 - **Personajes de las escenas (`scene_cast.cpp`).** El juego decía quién hace cada papel con un número que solo vale en una PC. El mod usa
@@ -124,9 +128,14 @@ Chaos Squad, pero se quitaron el menú y las cabinas que lo hacían en Xbox.
 El mod usa tu partida normal, la misma que sin el mod.
 
 - **Protección (`save_keeper.cpp`).** Al guardar, el juego borra el archivo anterior, y si guarda dos veces en el mismo segundo puede borrar
-  el nuevo. El mod mueve lo borrado a `SunsetOnline_partidas` (las últimas 40) y nunca deja borrar la última partida completa. Por eso,
-  borrar tu única partida desde el menú del juego no tiene efecto.
-- **Progreso en grupo (`session_saver.cpp`).** Pide un guardado cada 3 minutos si eres invitado o estás en Chaos Squad.
+  el nuevo. El mod mueve lo borrado a `SunsetOnline_partidas` (las últimas 500) y nunca deja borrar la última partida completa. Por eso,
+  borrar tu única partida desde el menú del juego no tiene efecto. Las partidas dañadas no salen en la lista, y al abrir el juego se
+  copian todas a `SunsetOnline_respaldos` si cambiaron (los últimos 10 respaldos).
+- **Sesiones (`session_saves.cpp`).** En la partida de otro o en Chaos Squad, el juego guarda en `SunsetOnline_sesion` y tu partida no se
+  toca. Al volver al menú principal se unen las dos: tu personaje como quedó (dinero, armas, ropa, nivel) con las misiones de tu historia.
+  Lo que se completa en la historia del anfitrión no cuenta en la tuya. Si el juego se cierra a la mitad, la unión se hace al abrirlo.
+  Funciona igual que en Sunset Overdrive Reborn.
+- **Progreso en grupo (`session_saver.cpp`).** Durante una sesión pide un guardado cada 5 minutos y si se corta la conexión.
 - **Desarrollo (`own_saves.cpp`).** Con `carpeta_propia=1`, la copia de pruebas guarda aparte, en `SunsetOnline_perfil`. La primera vez copia
   ahí tus partidas, y la normal solo se lee.
 

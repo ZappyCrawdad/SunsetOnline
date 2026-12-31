@@ -2,40 +2,43 @@
 
 #include "core/import_hook.hpp"
 #include "core/log.hpp"
+#include "game/game_info.hpp"
+#include "game/save_folder.hpp"
+#include "game/saves.hpp"
+#include "game/session.hpp"
 #include "mod/chaos_session.hpp"
+#include "mod/frame_events.hpp"
+#include "mod/session_saves.hpp"
 
 #include <windows.h>
 
 #include <algorithm>
 #include <chrono>
-#include <cstdint>
-#include <cstring>
-#include <fstream>
-#include <initializer_list>
-#include <iterator>
+#include <format>
+#include <map>
 #include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <vector>
 
 namespace so::save_keeper {
 namespace {
 
 namespace fs = std::filesystem;
+namespace save_folder = game::save_folder;
 
-constexpr size_t kMaxArchived = 40;  // Unos 6 MB.
 constexpr auto kJustWritten = std::chrono::seconds(10);
-constexpr int kMaxTries = 40;        // Unos 20 s.
-constexpr std::string_view kSaveMagic = "1TAD";
+constexpr int kMaxTries = 40;  // Unos 20 s.
 
 std::optional<memory::Module> g_exe;
 fs::path g_archive;
+fs::path g_backups;
 bool g_hooked = false;
+bool g_backedUp = false;
 int g_tries = 0;
 
-std::mutex g_mutex;           // El juego guarda en su propio hilo.
-fs::path g_campaignSave;      // La de antes de entrar a Chaos Squad, mientras la conservamos.
+std::mutex g_mutex;  // El juego guarda en su propio hilo.
+std::map<HANDLE, fs::path> g_searches;  // Qué carpeta recorre cada búsqueda del juego.
 
 // El juego a veces escribe las rutas con el prefijo \\?\ y con barras normales.
 fs::path CleanPath(std::wstring_view path) {
@@ -45,158 +48,159 @@ fs::path CleanPath(std::wstring_view path) {
   return fs::path(path).make_preferred();
 }
 
-// "Sunset_<fecha>.save". Los ajustes (Sunset_userprefs.save) no son una partida.
-bool IsSaveFile(const fs::path& path) {
-  const std::wstring name = path.filename().wstring();
-  return name.starts_with(L"Sunset_") && name.ends_with(L".save") && name.find(L"userprefs") == std::wstring::npos;
-}
-
-// La misma suma de comprobación (CRC-64) que el juego pone en los últimos 8 bytes.
-uint64_t Checksum(std::string_view data) {
-  constexpr uint64_t kPolynomial = 0xC96C5795D7870F42;
-  uint64_t sum = kPolynomial;  // El juego empieza con este mismo valor.
-  for (const char byte : data) {
-    sum ^= static_cast<uint8_t>(byte);
-    for (int bit = 0; bit < 8; ++bit) {
-      sum = (sum >> 1) ^ ((sum & 1) != 0 ? kPolynomial : 0);
-    }
+// Por aquí pasan todos los archivos que abre el juego: descartamos los demás cuanto antes.
+std::optional<fs::path> AsSave(LPCWSTR path) {
+  if (!path || !std::wstring_view(path).ends_with(L".save")) {
+    return std::nullopt;
   }
-  return sum;
+  fs::path save = CleanPath(path);
+  return save_folder::IsSave(save) ? std::optional(std::move(save)) : std::nullopt;
 }
 
-// Está completa: ni vacía, ni cortada, ni dañada.
-bool IsWhole(const fs::path& path) {
-  std::ifstream file(path, std::ios::binary);
-  const std::string data{std::istreambuf_iterator<char>(file), {}};
-  uint64_t stored = 0;
-  if (!data.starts_with(kSaveMagic) || data.size() <= sizeof(stored)) {
-    return false;
-  }
-  const size_t bodySize = data.size() - sizeof(stored);
-  std::memcpy(&stored, data.data() + bodySize, sizeof(stored));
-  return stored == Checksum(std::string_view(data).substr(0, bodySize));
+bool InMainMenu() { return game::IsCurrentMode(*g_exe, game::GameMode::Lobby); }
+
+// ¿Queda en la carpeta alguna partida completa además de esta?
+bool HasOtherWholeSave(const fs::path& save) {
+  const auto saves = save_folder::List(save.parent_path());
+  return std::ranges::any_of(saves, [&](const fs::path& other) { return other != save && save_folder::IsWhole(other); });
 }
 
-std::vector<fs::path> ListSaves(const fs::path& folder) {
-  std::vector<fs::path> saves;
-  std::error_code error;
-  for (fs::directory_iterator it(folder, error), end; !error && it != end; it.increment(error)) {
-    if (IsSaveFile(it->path())) {
-      saves.push_back(it->path());
-    }
-  }
-  return saves;
-}
-
-// ¿Queda en la carpeta alguna partida completa además de estas?
-bool HasWholeSaveBesides(const fs::path& folder, std::initializer_list<fs::path> excluded) {
-  const auto saves = ListSaves(folder);
-  return std::any_of(saves.begin(), saves.end(), [&](const fs::path& save) {
-    return std::find(excluded.begin(), excluded.end(), save) == excluded.end() && IsWhole(save);
-  });
-}
-
-// El nombre lleva la hora con segundos. Si el juego guarda dos veces en el mismo
-// segundo (pasa al entrar a Chaos Squad), las dos usan el mismo archivo, y al borrar
-// "la anterior" borra la que acaba de escribir.
+// El nombre lleva la hora con segundos. Si el juego guarda dos veces en el mismo segundo,
+// las dos usan el mismo archivo, y al borrar "la anterior" borra la que acaba de escribir.
 bool IsLatestJustWritten(const fs::path& save) {
   std::error_code error;
   const auto written = fs::last_write_time(save, error);
   if (error || fs::file_time_type::clock::now() - written > kJustWritten) {
     return false;
   }
-  const auto saves = ListSaves(save.parent_path());
-  return std::none_of(saves.begin(), saves.end(),
-                      [&](const fs::path& other) { return other != save && fs::last_write_time(other, error) > written; });
+  return std::ranges::none_of(save_folder::List(save.parent_path()), [&](const fs::path& other) {
+    return other != save && fs::last_write_time(other, error) > written;
+  });
 }
 
-void RemoveOldest() {
-  auto saves = ListSaves(g_archive);
-  if (saves.size() <= kMaxArchived) {
-    return;
+// Dónde leer una partida. En el menú principal la sesión ya terminó, y el juego puede recordar
+// una que ya no está: sin esto, "Continuar" no la encontraba y empezaba una partida desde cero.
+fs::path WhereToRead(const fs::path& save) {
+  if (!InMainMenu()) {
+    return session_saves::WhereToRead(save);
   }
+  session_saves::End();
   std::error_code error;
-  std::sort(saves.begin(), saves.end(),
-            [&](const fs::path& a, const fs::path& b) { return fs::last_write_time(a, error) < fs::last_write_time(b, error); });
-  for (size_t i = 0; i < saves.size() - kMaxArchived; ++i) {
-    fs::remove(saves[i], error);
+  if (fs::exists(save, error)) {
+    return save;
   }
+  const auto newest = save_folder::NewestWhole(save.parent_path());
+  if (newest) {
+    log::Warn("[Partidas] El juego busca {}, que ya no está; le doy la más reciente: {}", save.filename().string(),
+              newest->filename().string());
+  }
+  return newest.value_or(save);
 }
 
-// Copia y luego borra, porque las partidas y el juego pueden estar en discos
-// distintos. Si la copia falla, la original se queda donde está.
-void Archive(const fs::path& save) {
+HANDLE WINAPI CreateFileDetour(LPCWSTR path, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES security, DWORD disposition,
+                               DWORD flags, HANDLE model) {
+  const auto save = AsSave(path);
+  if (!save) {
+    return CreateFileW(path, access, share, security, disposition, flags, model);
+  }
+  const std::scoped_lock lock(g_mutex);
+  const bool writes = (access & (GENERIC_WRITE | FILE_WRITE_DATA | FILE_APPEND_DATA)) != 0;
+  const fs::path target = writes ? session_saves::WhereToWrite(*save) : WhereToRead(*save);
   std::error_code error;
-  fs::create_directories(g_archive, error);
-  fs::path target = g_archive / save.filename();
-  for (int copy = 2; fs::exists(target, error); ++copy) {
-    target = g_archive / (save.stem().wstring() + L"_" + std::to_wstring(copy) + L".save");
+  if (disposition == CREATE_ALWAYS && !session_saves::Active() && fs::exists(target, error)) {
+    save_folder::CopyToArchive(target, g_archive);  // Está a punto de escribir encima.
   }
-  if (!CopyFileW(save.c_str(), target.c_str(), TRUE)) {
-    log::Warn("[Partidas] No pude copiar {} (error {}); la dejo donde está", save.filename().string(), GetLastError());
-    return;
+  return CreateFileW(target.c_str(), access, share, security, disposition, flags, model);
+}
+
+DWORD WINAPI GetFileAttributesDetour(LPCWSTR path) {
+  if (const auto save = AsSave(path)) {
+    const std::scoped_lock lock(g_mutex);
+    return GetFileAttributesW(WhereToRead(*save).c_str());
   }
-  DeleteFileW(save.c_str());
-  log::Info("[Partidas] El juego borró {}; la guardé en SunsetOnline_partidas", target.filename().string());
-  RemoveOldest();
+  return GetFileAttributesW(path);
+}
+
+BOOL WINAPI GetFileAttributesExDetour(LPCWSTR path, GET_FILEEX_INFO_LEVELS level, LPVOID info) {
+  if (const auto save = AsSave(path)) {
+    const std::scoped_lock lock(g_mutex);
+    return GetFileAttributesExW(WhereToRead(*save).c_str(), level, info);
+  }
+  return GetFileAttributesExW(path, level, info);
 }
 
 void OnGameDeletes(const fs::path& save) {
-  const std::scoped_lock lock(g_mutex);
   const std::string name = save.filename().string();
   if (IsLatestJustWritten(save)) {
     log::Warn("[Partidas] El juego quería borrar {}, que acaba de guardar; la conservo", name);
-    return;
-  }
-  if (chaos_session::Active() && g_campaignSave.empty()) {
-    g_campaignSave = save;
-    log::Info("[Partidas] {} es tu campaña antes de Chaos Squad; la dejo en su carpeta", name);
-    return;
-  }
-  if (!HasWholeSaveBesides(save.parent_path(), {save})) {
+  } else if (!HasOtherWholeSave(save)) {
     log::Warn("[Partidas] El juego quería borrar {}, pero no queda otra partida completa; la conservo", name);
-    return;
-  }
-  if (!chaos_session::Active() && !g_campaignSave.empty() && g_campaignSave != save &&
-      HasWholeSaveBesides(save.parent_path(), {save, g_campaignSave})) {
-    Archive(g_campaignSave);
-    g_campaignSave.clear();
-  }
-  Archive(save);
-  if (g_campaignSave == save) {
-    g_campaignSave.clear();
+  } else if (save_folder::MoveToArchive(save, g_archive)) {
+    log::Info("[Partidas] El juego borró {}; la guardé en SunsetOnline_partidas", name);
+  } else {
+    log::Warn("[Partidas] No pude mover {}; la dejo donde está", name);
   }
 }
 
 BOOL WINAPI DeleteFileDetour(LPCWSTR path) {
-  if (path) {
-    const fs::path save = CleanPath(path);
-    std::error_code error;
-    if (IsSaveFile(save) && fs::exists(save, error)) {
-      OnGameDeletes(save);
-      return TRUE;
-    }
+  const auto save = AsSave(path);
+  if (!save) {
+    return DeleteFileW(path);
   }
-  return DeleteFileW(path);
+  const std::scoped_lock lock(g_mutex);
+  std::error_code error;
+  if (session_saves::Active()) {
+    session_saves::OnGameDeletes(*save);
+  } else if (fs::exists(*save, error)) {
+    OnGameDeletes(*save);
+  }
+  return TRUE;
 }
 
-// El juego lista su carpeta de partidas y toma cada archivo por una partida. Steam
-// deja ahí el suyo: salía como partida "corrompida" y podía cerrar el juego al guardar.
-bool IsSteamFile(const WIN32_FIND_DATAW& found) {
-  return std::wstring_view(found.cFileName) == L"steam_autocloud.vdf";
+// El juego lista su carpeta y toma cada archivo por una partida. Steam deja ahí el suyo: salía
+// como partida "corrompida" y podía cerrar el juego. Las dañadas de verdad tampoco sirven.
+bool IsHidden(const fs::path& folder, const WIN32_FIND_DATAW& found) {
+  const std::wstring_view name = found.cFileName;
+  return name == L"steam_autocloud.vdf" || (save_folder::IsSave(name) && save_folder::IsDamaged(folder / name));
+}
+
+BOOL SkipHidden(HANDLE search, const fs::path& folder, LPWIN32_FIND_DATAW found) {
+  while (IsHidden(folder, *found)) {
+    log::Info("[Partidas] {} no sale en la lista: no es una partida completa", fs::path(found->cFileName).string());
+    if (!FindNextFileW(search, found)) {
+      return FALSE;
+    }
+  }
+  return TRUE;
 }
 
 BOOL WINAPI FindNextFileDetour(HANDLE search, LPWIN32_FIND_DATAW found) {
-  BOOL ok = FindNextFileW(search, found);
-  while (ok && IsSteamFile(*found)) {
-    ok = FindNextFileW(search, found);
+  const std::scoped_lock lock(g_mutex);
+  if (!FindNextFileW(search, found)) {
+    const DWORD error = GetLastError();
+    g_searches.erase(search);
+    SetLastError(error);
+    return FALSE;
   }
-  return ok;
+  const auto folder = g_searches.find(search);
+  return folder == g_searches.end() || SkipHidden(search, folder->second, found);
 }
 
 HANDLE WINAPI FindFirstFileDetour(LPCWSTR pattern, LPWIN32_FIND_DATAW found) {
+  const fs::path folder = pattern ? CleanPath(pattern).parent_path() : fs::path{};
+  if (folder.parent_path().filename() != L"Saves") {  // "...\Saves\<usuario>\*"
+    return FindFirstFileW(pattern, found);
+  }
+  const std::scoped_lock lock(g_mutex);
+  if (InMainMenu()) {
+    session_saves::End();  // La lista tiene que salir ya con tu partida unida.
+  }
   const HANDLE search = FindFirstFileW(pattern, found);
-  if (search == INVALID_HANDLE_VALUE || !IsSteamFile(*found) || FindNextFileDetour(search, found)) {
+  if (search == INVALID_HANDLE_VALUE) {
+    return search;
+  }
+  if (SkipHidden(search, folder, found)) {
+    g_searches.insert_or_assign(search, folder);
     return search;
   }
   FindClose(search);  // No había nada más.
@@ -204,34 +208,89 @@ HANDLE WINAPI FindFirstFileDetour(LPCWSTR pattern, LPWIN32_FIND_DATAW found) {
   return INVALID_HANDLE_VALUE;
 }
 
+// En la partida de otro o en Pelotón Caos el juego guarda aparte. Una vez empezada, la sesión
+// dura hasta el menú principal: si se corta la conexión, el mundo sigue sin ser el tuyo.
+void OnFrame() {
+  if (!g_hooked || game::saves::Busy(g_exe->base)) {
+    return;  // Que termine lo que está escribiendo donde lo empezó.
+  }
+  const std::scoped_lock lock(g_mutex);
+  if (session_saves::Active()) {
+    if (InMainMenu()) {
+      session_saves::End();
+    }
+    return;
+  }
+  const bool inWorld = game::IsCurrentMode(*g_exe, game::GameMode::Loading) || game::IsCurrentMode(*g_exe, game::GameMode::Gameplay);
+  if (inWorld && (chaos_session::Active() || game::session::IsGuest(g_exe->base))) {
+    if (const auto folder = game::saves::Folder(g_exe->base)) {
+      session_saves::Begin(*folder);
+    }
+  }
+}
+
 bool Redirect(const char* name, const void* detour) {
   const auto* original = reinterpret_cast<const void*>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), name));
   return hook::RedirectImport(*g_exe, original, detour) > 0;
 }
 
+bool InstallDetours() {
+  // Primero el de borrar: es el que protege tus partidas.
+  if (!Redirect("DeleteFileW", reinterpret_cast<const void*>(&DeleteFileDetour))) {
+    return false;
+  }
+  const bool all = Redirect("CreateFileW", reinterpret_cast<const void*>(&CreateFileDetour)) &
+                   Redirect("GetFileAttributesW", reinterpret_cast<const void*>(&GetFileAttributesDetour)) &
+                   Redirect("GetFileAttributesExW", reinterpret_cast<const void*>(&GetFileAttributesExDetour)) &
+                   Redirect("FindNextFileW", reinterpret_cast<const void*>(&FindNextFileDetour)) &
+                   Redirect("FindFirstFileW", reinterpret_cast<const void*>(&FindFirstFileDetour));
+  if (all) {
+    log::Info("[Partidas] Protección lista: el juego ya no puede borrar ni pisar tus partidas");
+  } else {
+    log::Error("[Partidas] Faltan funciones por vigilar; al jugar con otros se guardará como siempre");
+  }
+  return all;
+}
+
+void BackUpOnce() {
+  const auto folder = game::saves::Folder(g_exe->base);
+  if (g_backedUp || !folder) {
+    return;
+  }
+  g_backedUp = true;
+  SYSTEMTIME now;
+  GetLocalTime(&now);
+  const std::string date = std::format("{:04}-{:02}-{:02}_{:02}-{:02}-{:02}", now.wYear, now.wMonth, now.wDay, now.wHour,
+                                       now.wMinute, now.wSecond);
+  if (const auto copy = save_folder::BackUp(*folder, g_backups, date)) {
+    log::Info("[Partidas] Respaldo de tus partidas en SunsetOnline_respaldos\\{}", copy->filename().string());
+  }
+}
+
 }  // namespace
 
-void Init(const memory::Module& exe, const fs::path& modFolder) {
+void Init(const memory::Module& exe, const fs::path& modFolder, int instance) {
   g_exe = exe;
   g_archive = modFolder / L"SunsetOnline_partidas";
+  g_backups = modFolder / L"SunsetOnline_respaldos";
+  // Cada copia del juego abierta a la vez tiene su propia sesión.
+  const std::wstring suffix = instance == 1 ? L"" : L"_" + std::to_wstring(instance);
+  session_saves::Init(modFolder / (L"SunsetOnline_sesion" + suffix), g_archive);
+  session_saves::Recover();
+  frame_events::Subscribe(&OnFrame);
 }
 
 void Tick() {
-  if (g_hooked || !g_exe || g_tries >= kMaxTries) {
+  if (!g_exe) {
     return;
   }
-  g_hooked = Redirect("DeleteFileW", reinterpret_cast<const void*>(&DeleteFileDetour));
-  if (g_hooked) {
-    log::Info("[Partidas] Protección lista: el juego ya no puede borrar tus partidas");
-    const bool next = Redirect("FindNextFileW", reinterpret_cast<const void*>(&FindNextFileDetour));
-    const bool first = Redirect("FindFirstFileW", reinterpret_cast<const void*>(&FindFirstFileDetour));
-    if (next && first) {
-      log::Info("[Partidas] El archivo de Steam ya no sale en la lista de partidas");
-    } else {
-      log::Warn("[Partidas] No pude ocultar el archivo de Steam de la lista de partidas");
-    }
-  } else if (++g_tries == kMaxTries) {
-    log::Error("[Partidas] No encontré la función con la que el juego borra; tus partidas NO están protegidas");
+  BackUpOnce();
+  if (g_hooked || g_tries >= kMaxTries) {
+    return;
+  }
+  g_hooked = InstallDetours();
+  if (!g_hooked && ++g_tries == kMaxTries) {
+    log::Error("[Partidas] No encontré las funciones con las que el juego guarda; tus partidas NO están protegidas");
   }
 }
 

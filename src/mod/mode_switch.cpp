@@ -4,6 +4,7 @@
 #include "core/log.hpp"
 #include "game/loading_screen.hpp"
 #include "game/lobby.hpp"
+#include "game/saves.hpp"
 #include "mod/frame_events.hpp"
 
 #include <array>
@@ -48,14 +49,10 @@ struct SaveList {
 using ListSavesFn = const SaveList* (*)(void* lobby);
 constexpr uintptr_t kLatestSaveRva = 0x42ACB9C;  // uint32: el número de la más reciente.
 
-// IsBusy(gestor de guardado): todavía está leyendo o escribiendo.
-constexpr uintptr_t kSaveManagerRva = 0x42AC0F0;
-constexpr uintptr_t kSaveBusyRva = 0x1884960;
-using SaveBusyFn = bool (*)(void* manager);
-
 constexpr auto kPatience = 20s;        // Si en este tiempo no empezó, que elija el jugador.
 constexpr auto kLoadStarted = 8s;      // La carga del juego ya tuvo que pedir su propia pantalla.
 constexpr int kMaxLoadingRequests = 3;
+constexpr int kMaxReadRetries = 3;
 
 enum class Step {
   Idle,
@@ -73,6 +70,7 @@ Step g_step = Step::Idle;
 Clock::time_point g_stepSince{};
 int g_loadingRequests = 0;  // Cuántas veces la pedimos en este cambio (el juego puede reiniciar la cuenta).
 int32_t g_loggedLobbyState = -1;
+int g_readRetries = 0;  // Cuántas veces más leer la partida del menú si falla.
 
 void Enter(Step step) {
   g_step = step;
@@ -92,8 +90,16 @@ void Finish() {
 }
 
 bool SavesBusy() {
-  return reinterpret_cast<SaveBusyFn>(g_exeBase + kSaveBusyRva)(reinterpret_cast<void*>(g_exeBase + kSaveManagerRva));
+  return game::saves::Busy(g_exeBase);
 }
+
+// Actualiza la lista de partidas y cuál es la más reciente. false si no hay ninguna.
+bool RefreshSaves(void* lobby) {
+  const SaveList* saves = reinterpret_cast<ListSavesFn>(g_exeBase + kListSavesRva)(lobby);
+  return saves->first != saves->last;
+}
+
+void ContinueLatest(void* lobby) { reinterpret_cast<ContinueLatestFn>(g_exeBase + kContinueLatestRva)(lobby); }
 
 void GiveUp() {
   log::Warn("[Cambio] No pude empezar solo (menú en estado {}); que elija el jugador", g_loggedLobbyState);
@@ -110,11 +116,10 @@ void StartPending(void* lobby) {
   if (SavesBusy()) {
     return;  // Aún guarda la partida que acabamos de dejar.
   }
-  const SaveList* saves = reinterpret_cast<ListSavesFn>(g_exeBase + kListSavesRva)(lobby);
-  if (saves->first == saves->last) {
+  if (!RefreshSaves(lobby)) {
     return;  // Sin partidas guardadas no hay nada que continuar.
   }
-  reinterpret_cast<ContinueLatestFn>(g_exeBase + kContinueLatestRva)(lobby);
+  ContinueLatest(lobby);
   if (IsWaiting(lobby)) {
     return;  // El juego aún no pudo; lo repetimos en el siguiente fotograma.
   }
@@ -137,6 +142,23 @@ bool LoadFailed(void* lobby) {
          static_cast<const uint8_t*>(lobby)[kSaveLoadedOffset] == 0;
 }
 
+// Lo mismo cuando el jugador (o una invitación) eligió "Continuar" en el menú: volvemos a leerla.
+void RetryRead(void* lobby) {
+  if (g_step != Step::Idle || g_readRetries == 0) {
+    return;
+  }
+  if (LoadFailed(lobby)) {
+    --g_readRetries;
+    game::lobby::State(lobby) = game::lobby::kWaiting;
+    log::Warn("[Menú] La partida guardada no se pudo leer; lo intento otra vez (quedan {})", g_readRetries);
+    if (RefreshSaves(lobby)) {
+      ContinueLatest(lobby);
+    }
+  } else if (game::lobby::State(lobby) > game::lobby::kWaiting) {
+    g_readRetries = 0;  // Ya empezó.
+  }
+}
+
 // Con la carga del juego ya en pantalla, soltamos la nuestra.
 void ReleaseWhenLoading() {
   if (g_step == Step::Starting &&
@@ -154,6 +176,7 @@ void LobbyUpdateDetour(void* lobby, float seconds) {
     game::lobby::State(lobby) = game::lobby::kWaiting;
     GiveUp();
   }
+  RetryRead(lobby);
   g_originalLobbyUpdate(lobby, seconds);
   if (g_step == Step::Idle) {
     return;
@@ -195,6 +218,14 @@ void Tick() {
     g_hooked = hook::Install("Cambio", "menú principal en cada fotograma", g_exeBase + kLobbyUpdateRva,
                              kLobbyUpdateExpected, &LobbyUpdateDetour, &g_originalLobbyUpdate);
   }
+}
+
+bool PrepareContinue() {
+  if (SavesBusy()) {
+    return false;
+  }
+  g_readRetries = RefreshSaves(reinterpret_cast<void*>(g_exeBase + game::lobby::kRva)) ? kMaxReadRetries : 0;
+  return true;
 }
 
 void Begin(Mode mode, void (*exitToMenu)()) {

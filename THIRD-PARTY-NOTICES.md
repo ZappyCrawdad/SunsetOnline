@@ -2,7 +2,8 @@
 
 ## Sunset Overdrive Reborn
 
-`src/mod/message_queues.cpp`, `src/mod/cinematic_sync.cpp`, `src/mod/scene_cast.cpp` y `src/mod/city_sync.cpp` usan ideas, direcciones del juego y partes de la lógica de
+`src/mod/message_queues.cpp`, `src/mod/cinematic_sync.cpp`, `src/mod/scene_cast.cpp`, `src/mod/city_sync.cpp`,
+`src/game/save_file.cpp` y `src/mod/session_saves.cpp` usan ideas, direcciones del juego y partes de la lógica de
 [Sunset Overdrive Reborn](https://github.com/KowabungaOfficial/Sunset-Overdrive-Reborn), con esta licencia:
 
 MIT License

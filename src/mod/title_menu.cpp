@@ -13,6 +13,7 @@
 #include "mod/lan_role.hpp"
 #include "mod/menu_files.hpp"
 #include "mod/menu_texts.hpp"
+#include "mod/mode_switch.hpp"
 #include "mod/steam_lobby.hpp"
 
 #include <array>
@@ -116,6 +117,7 @@ void PlayFromLobby() {
     return;
   }
   log::Info("[Menú] Empiezo Pelotón Caos desde su sala");
+  mode_switch::PrepareContinue();
   chaos_session::TakeSwitch();  // El jugador se adelantó al cambio automático.
   chaos_session::Request();
   Continue(TitleMenu());
@@ -137,7 +139,7 @@ void FollowInvite() {
     return;
   }
   if (host == steam_lobby::HostStage::Campaign) {
-    if (g_originalProcessCommand) {
+    if (g_originalProcessCommand && mode_switch::PrepareContinue()) {
       steam_lobby::TakeInvite();
       log::Info("[Menú] El anfitrión juega la campaña; entro para unirme a él");
       chaos_session::CancelRequest();
@@ -176,6 +178,9 @@ void ProcessCommandDetour(void* menu, uint32_t command, const Value* args, uint3
     chaos_session::TakeSwitch();
     chaos_session::CancelRequest();  // Eligió la campaña.
     steam_lobby::TakeInvite();
+  }
+  if (command == kStartCampaign) {
+    mode_switch::PrepareContinue();
   }
   g_originalProcessCommand(menu, command, args, count);
 }

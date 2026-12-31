@@ -27,7 +27,7 @@ constexpr std::array<uint8_t, 11> kSaveNowExpected{
 };
 using SaveNowFn = void (*)(void* profile, void* object, bool force);
 
-constexpr auto kInterval = std::chrono::minutes(3);
+constexpr auto kInterval = std::chrono::minutes(5);
 
 std::optional<memory::Module> g_exe;
 Clock::time_point g_last{};  // Solo se usa en el hilo del juego.
@@ -39,9 +39,21 @@ bool ShouldSave() {
          (game::session::IsGuest(g_exe->base) || chaos_session::Active());
 }
 
+void Save(const char* why) {
+  const uintptr_t address = g_exe->base + kSaveNowRva;
+  if (!hook::BytesMatch(address, kSaveNowExpected)) {
+    return;
+  }
+  log::Info("[Guardado] Pido guardar tu personaje (lo que ganaste y gastaste): {}", why);
+  reinterpret_cast<SaveNowFn>(address)(reinterpret_cast<void*>(g_exe->base + kProfileRva), nullptr, true);
+}
+
 void OnFrame() {
   const auto now = Clock::now();
   if (!ShouldSave()) {
+    if (g_playing && game::IsCurrentMode(*g_exe, game::GameMode::Gameplay)) {
+      Save("se cortó la conexión con el anfitrión");
+    }
     g_playing = false;
     return;
   }
@@ -54,12 +66,7 @@ void OnFrame() {
     return;
   }
   g_last = now;
-  const uintptr_t address = g_exe->base + kSaveNowRva;
-  if (!hook::BytesMatch(address, kSaveNowExpected)) {
-    return;
-  }
-  log::Info("[Guardado] Pido guardar tu personaje (lo que ganaste y gastaste)");
-  reinterpret_cast<SaveNowFn>(address)(reinterpret_cast<void*>(g_exe->base + kProfileRva), nullptr, true);
+  Save("cada 5 minutos");
 }
 
 }  // namespace

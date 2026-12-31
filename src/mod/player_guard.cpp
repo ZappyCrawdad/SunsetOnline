@@ -48,8 +48,9 @@ constexpr float kCenterRadius = 0.5F;      // Más cerca que esto de (0,0,0) es 
 constexpr float kCreatedAtCenterRadius = 5.0F;    // En horizontal: el jugador recién creado está aquí.
 constexpr float kSecondsBetweenPlacements = 0.5F;  // Damos tiempo a que haga efecto antes de repetir.
 constexpr int kMaxPlacements = 10;
+constexpr float kSecondsJustSpawned = 12.0F;       // Después, quien esté en el centro llegó caminando.
 constexpr float kJumpDistance = 25.0F;     // Metros en una sola vuelta para contarlo como salto.
-constexpr float kFallDepth = 40.0F;        // Metros por debajo de la aparición para contarlo como caída.
+constexpr float kFellBelow = -40.0F;       // La ciudad está entre 10 y 90 m de altura: esto ya es debajo del mapa.
 constexpr float kRescueHeight = 1.0F;      // Lo devolvemos un poco por encima del suelo.
 constexpr float kSecondsBetweenRescues = 3.0F;
 constexpr int kMaxRescues = 5;
@@ -64,6 +65,7 @@ bool g_hasSpawn = false;
 Vec3 g_last{};
 bool g_hasLast = false;
 int g_placements = 0;
+float g_sinceSpawn = 0;
 float g_sincePlacement = 0;
 int g_rescues = 0;
 float g_sinceRescue = 0;
@@ -114,7 +116,8 @@ bool IsAtCenter(const Vec3& position) { return std::hypot(position[0], position[
 // El juego crea al jugador en el centro del mapa. true si lo estamos moviendo.
 bool PlaceIfAtCenter(void* actor, const Vec3& now, float dt) {
   g_sincePlacement += dt;
-  if (!IsAtCenter(now) || IsAtCenter(PositionOf(g_spawn)) || g_placements >= kMaxPlacements) {
+  g_sinceSpawn += dt;
+  if (g_sinceSpawn > kSecondsJustSpawned || !IsAtCenter(now) || IsAtCenter(PositionOf(g_spawn)) || g_placements >= kMaxPlacements) {
     return false;
   }
   if (g_sincePlacement >= kSecondsBetweenPlacements && WarpToSpawn(actor)) {
@@ -147,6 +150,7 @@ void OnSpawn(const Matrix& where) {
   g_hasSpawn = true;
   g_hasLast = false;
   g_placements = 0;
+  g_sinceSpawn = 0;
   g_sincePlacement = kSecondsBetweenPlacements;  // El primer intento, sin esperar.
   g_rescues = 0;
   g_sinceRescue = 0;
@@ -196,7 +200,7 @@ void Update(float dt) {
   g_last = now;
   g_hasLast = true;
 
-  const bool fell = now[1] < g_spawn[13] - kFallDepth;
+  const bool fell = now[1] < kFellBelow;
   if (fell && g_rescues < kMaxRescues && g_sinceRescue >= kSecondsBetweenRescues) {
     Rescue(actor, now);
   }

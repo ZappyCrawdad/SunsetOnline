@@ -45,6 +45,7 @@ Config Config::Load(const std::filesystem::path& iniFile, int instance) {
   cfg.chaosSquad = GetPrivateProfileIntW(L"experimental", chaosKey.c_str(), baseChaos, path) != 0;
   cfg.chaosArea = std::max(0, static_cast<int>(GetPrivateProfileIntW(L"experimental", L"chaos_area", 0, path)));
   cfg.ownSaves = GetPrivateProfileIntW(L"partidas", L"carpeta_propia", cfg.ownSaves ? 1 : 0, path) != 0;
+  cfg.biggerTables = GetPrivateProfileIntW(L"general", L"tablas_grandes", cfg.biggerTables ? 1 : 0, path) != 0;
   cfg.steamInvites = GetPrivateProfileIntW(L"steam", L"invitaciones", cfg.steamInvites ? 1 : 0, path) != 0;
   return cfg;
 }
