@@ -14,6 +14,7 @@
 #include "mod/bigger_tables.hpp"
 #include "mod/black_screen.hpp"
 #include "mod/challenge_loading.hpp"
+#include "mod/challenge_players.hpp"
 #include "mod/cinematic_sync.hpp"
 #include "mod/cinematic_watch.hpp"
 #include "mod/direct_join.hpp"
@@ -290,6 +291,7 @@ DWORD WINAPI ModMain(LPVOID self) {
   so::zone_keeper::Init(exe->base);
   so::black_screen::Init(exe->base);
   so::challenge_loading::Init(exe->base);
+  so::challenge_players::Init(exe->base);
   so::cinematic_sync::Init(exe->base);
   so::cinematic_watch::Init(exe->base);
   so::city_sync::Init(exe->base);
@@ -379,6 +381,7 @@ DWORD WINAPI ModMain(LPVOID self) {
       so::zone_keeper::Tick();
       so::black_screen::Tick();
       so::challenge_loading::Tick();
+      so::challenge_players::Tick();
       so::cinematic_sync::Tick();
       so::cinematic_watch::Tick();
       so::city_sync::Tick();

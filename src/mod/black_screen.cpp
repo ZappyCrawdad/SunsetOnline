@@ -129,7 +129,7 @@ void ShowMissionStartDetour(void* missionManager, uint32_t mission) {
 bool Stuck(void* fade) {
   return Field<int32_t>(fade, kStepOffset) == kStepStayBlack && Field<float>(fade, kStepSecondsOffset) >= kStuckSeconds &&
          Field<int32_t>(reinterpret_cast<void*>(g_exeBase + kMissionStartScreenRva), kScreenStateOffset) <= kScreenClosed &&
-         game::loading_screen::Requests(g_exeBase) <= 0 && !challenge_loading::AnyActive() &&
+         game::loading_screen::Requests(g_exeBase) <= 0 && !challenge_loading::PlayingHere() &&
          !game::session::PlayingAlone(g_exeBase) && !game::session::IsChaosSquad(g_exeBase) &&
          game::IsCurrentMode({g_exeBase}, game::GameMode::Gameplay);
 }
@@ -153,7 +153,7 @@ void OnFrame() {
   }
   // En un desafío el negro es parte de su escena (por ejemplo, la Defensa
   // Nocturna funde a negro unos 2 s antes de hacerse de noche): esperamos más.
-  const bool challenge = challenge_loading::AnyActive();
+  const bool challenge = challenge_loading::PlayingHere();
   const float patience = challenge ? kChallengePatienceSeconds : kPatienceSeconds;
   if (Field<int32_t>(fade, kStepOffset) == kStepStayBlack && Field<float>(fade, kStepSecondsOffset) >= patience) {
     if (challenge) {

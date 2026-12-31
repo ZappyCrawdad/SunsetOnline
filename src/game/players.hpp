@@ -35,6 +35,17 @@ inline uint32_t LocalHandle(uintptr_t exeBase) {
   return reinterpret_cast<bool (*)(Iterator*)>(exeBase + kIsLocalValidRva)(&it) ? it.handle : 0;
 }
 
+// Su lugar en la partida: 0 es el anfitrión. El juego lo usa como bit en sus máscaras de jugadores.
+inline constexpr size_t kIndexOffset = 0x94;
+
+// El lugar de un jugador, o -1 si ya no está.
+inline int32_t IndexOf(uintptr_t exeBase, uint32_t handle) {
+  const auto* player = handle ? static_cast<const uint8_t*>(
+                                    reinterpret_cast<void* (*)(uint32_t*)>(exeBase + kResolveHandleRva)(&handle))
+                              : nullptr;
+  return player ? *reinterpret_cast<const int32_t*>(player + kIndexOffset) : -1;
+}
+
 // El personaje de un jugador, o nullptr si todavía no tiene, por ejemplo mientras carga la ciudad.
 inline void* ActorOf(uintptr_t exeBase, uint32_t handle) {
   void* player = handle ? reinterpret_cast<void* (*)(uint32_t*)>(exeBase + kResolveHandleRva)(&handle) : nullptr;

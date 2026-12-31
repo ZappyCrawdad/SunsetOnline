@@ -7,6 +7,7 @@
 #include "game/component.hpp"
 #include "game/players.hpp"
 #include "game/session.hpp"
+#include "mod/challenge_loading.hpp"
 #include "mod/frame_events.hpp"
 #include "mod/guest_world.hpp"
 #include "mod/player_guard.hpp"
@@ -29,7 +30,6 @@ using Clock = std::chrono::steady_clock;
 using guest_world::Position;
 using player_guard::Matrix;
 
-constexpr float kTogetherDistance = 60.0F;  // Metros. Más cerca que esto, hacen la misión juntos.
 // Uno puede moverse antes que el otro en la misma escena: durante este rato siguen juntos.
 constexpr auto kStillTogether = 5s;
 constexpr auto kCheckInterval = 250ms;
@@ -195,7 +195,8 @@ bool HookWarp(uintptr_t call) {
 
 }  // namespace
 
-bool Apart() { return g_far && g_theirs; }
+// Lo que pase durante un desafío de este jugador (el viaje al inicio, su escena) sí es suyo.
+bool Apart() { return g_far && g_theirs && !challenge_loading::PlayingHere(); }
 
 uint32_t MissionHero() { return Apart() ? g_missionHero : 0; }
 

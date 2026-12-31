@@ -18,6 +18,8 @@
 
 namespace so::own_pace {
 
+inline constexpr float kTogetherDistance = 60.0F;  // Metros. Más cerca que esto, juegan juntos.
+
 // ¿La misión en marcha es de otro jugador que está lejos de aquí?
 bool Apart();
 

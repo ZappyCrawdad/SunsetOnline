@@ -15,7 +15,8 @@ namespace so::challenge_loading {
 void Init(uintptr_t exeBase);
 void Tick();
 
-// ¿Hay un desafío en marcha (cargando, esperando o jugándose)? Solo desde el hilo del juego.
-bool AnyActive();
+// ¿El jugador de esta PC está en un desafío (cargando, esperando o jugándose)? Solo desde el hilo
+// del juego.
+bool PlayingHere();
 
 }  // namespace so::challenge_loading

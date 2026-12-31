@@ -4,6 +4,7 @@
 #include "core/log.hpp"
 #include "game/scaleform.hpp"
 #include "game/session.hpp"
+#include "mod/challenge_players.hpp"
 #include "mod/frame_events.hpp"
 
 #include <algorithm>
@@ -61,6 +62,7 @@ constexpr auto kGuestArrivalDelay = 500ms;  // Lo que tarda el fundido tras el t
 constexpr uintptr_t kPromptUiRva = 0x3C19D50;  // La ventana "Aceptar / Rechazar".
 constexpr uintptr_t kLoadUiRva = 0x3C1F2D0;    // La pantalla de carga.
 constexpr size_t kUiStateOffset = 0x74;
+constexpr int32_t kUiOpening = 2;
 constexpr int32_t kUiOpen = 3;
 constexpr size_t kLoadTypeOffset = 0xC8;      // Qué la abrió: 3 = un desafío.
 constexpr size_t kLoadRequestsOffset = 0xCC;  // byte: cuántos la tienen pedida.
@@ -119,11 +121,12 @@ constexpr std::array<uint8_t, 7> kFailExpected{
 };
 using FailFn = void (*)(void* tracker, uint32_t id);
 
-// --- Un desafío para todos -------------------------------------------------------
+// --- Un desafío para los que están juntos ----------------------------------------
 // El juego guarda, por jugador, en qué desafío está. Con eso decide a quién le
 // abre "Aceptar / Rechazar", a quién lleva al inicio y para quién cuentan los
 // guiones. Al crear un desafío solo apunta al que lo eligió, aunque la función
-// acepta una máscara con varios (un bit por jugador). Ponemos a todos.
+// acepta una máscara con varios (un bit por jugador). Ponemos también a los que
+// están cerca de él (ver challenge_players).
 constexpr uintptr_t kCreateRva = 0x63DAB0;  // (tabla, máscara) -> desafío libre, ya asignado a esos jugadores
 constexpr std::array<uint8_t, 10> kCreateExpected{
     0x48, 0x89, 0x5C, 0x24, 0x08,  // mov [rsp+0x08], rbx
@@ -156,8 +159,8 @@ constexpr auto kRepeatedStart = 3s;
 
 // Salir de un desafío a medias: lo termina y regresa a los jugadores a la ciudad.
 constexpr uintptr_t kManagerRva = 0x31C7C40;
-constexpr uintptr_t kQuitRva = 0x63BBF0;  // (gestor, jugador)
-using QuitFn = void (*)(void* manager, void* player);
+constexpr uintptr_t kBackToCityRva = 0x63CEE0;  // (gestor, id del desafío, bandera)
+using BackToCityFn = void (*)(void* manager, uint32_t id, bool flag);
 
 // La ventana recibe aquí los botones: (ventana, evento, argumentos, cuántos).
 constexpr uintptr_t kPromptInputRva = 0x4EDE50;
@@ -174,7 +177,6 @@ constexpr size_t kArgValueOffset = 0x20;
 constexpr auto kPromptLeftoverPatience = 500ms;
 constexpr auto kPromptOutroPatience = 5s;  // Tiempo para que la ventana acabe de cargar y se pueda quitar.
 constexpr uint64_t kGoneFrames = 60;       // Fotogramas sin noticias de un desafío: ya no existe.
-constexpr uint32_t kMaxPlayers = 8;  // Tamaño de la tabla del juego.
 using DeactivateFn = void (*)(void* ui, float delay, bool force);
 
 uintptr_t g_exeBase = 0;
@@ -206,6 +208,7 @@ EndFn g_originalEnd = nullptr;
 struct Watched {
   int32_t phase = -1;
   Clock::time_point since{};
+  bool leftOut = false;  // Es de otros jugadores que están lejos.
   bool pushed = false;  // Ya lo pasamos a "Aceptar / Rechazar" nosotros.
   uint64_t lastFrame = 0;
 };
@@ -226,6 +229,8 @@ void* LoadUi() { return reinterpret_cast<void*>(g_exeBase + kLoadUiRva); }
 void* PromptUi() { return reinterpret_cast<void*>(g_exeBase + kPromptUiRva); }
 
 bool PromptIsOpen() { return Field<int32_t>(PromptUi(), kUiStateOffset) == kUiOpen; }
+
+bool PromptIsOpening() { return Field<int32_t>(PromptUi(), kUiStateOffset) == kUiOpening; }
 
 bool ChallengeLoadScreenIsOpen() {
   return Field<int8_t>(LoadUi(), kLoadRequestsOffset) > 0 &&
@@ -289,7 +294,12 @@ bool IsInCharge(void* tracker) {
 }
 
 void UpdateDetour(void* tracker, float seconds) {
-  g_originalUpdate(tracker, seconds);
+  const bool leftOut = challenge_players::LeftOut(tracker);
+  if (leftOut) {
+    challenge_players::UpdateLeftOut(tracker, g_originalUpdate, seconds);
+  } else {
+    g_originalUpdate(tracker, seconds);
+  }
 
   const int32_t phase = Field<int32_t>(tracker, kPhaseOffset);
   auto& holds = Field<int32_t>(tracker, kHoldsLoadScreenOffset);
@@ -304,9 +314,11 @@ void UpdateDetour(void* tracker, float seconds) {
   const auto now = Clock::now();
   g_lastUpdate = now;
   w.lastFrame = g_frame;
+  w.leftOut = leftOut;
   g_holding = holds > 0;
   if (phase != w.phase) {
-    log::Info("[Desafío] Desafío {:X}: fase {} -> {}", Field<uint32_t>(tracker, kChallengeIdOffset), w.phase, phase);
+    log::Info("[Desafío] Desafío {:X}: fase {} -> {}{}", Field<uint32_t>(tracker, kChallengeIdOffset), w.phase, phase,
+              leftOut ? " (de otro jugador que está lejos)" : "");
     w.phase = phase;
     w.since = now;
     w.pushed = false;
@@ -334,8 +346,8 @@ void UpdateDetour(void* tracker, float seconds) {
   // Invitado: en red el juego no avisa cuando llegamos al punto de inicio. El
   // teletransporte ya ocurrió al entrar en esta fase; esperamos a que termine el
   // fundido y se lo decimos al anfitrión.
-  if (phase == kPhaseTravel && !w.pushed && now - w.since > kGuestArrivalDelay && game::session::IsGuest(g_exeBase) &&
-      !IsInCharge(tracker)) {
+  if (phase == kPhaseTravel && !w.pushed && now - w.since > kGuestArrivalDelay && !leftOut &&
+      game::session::IsGuest(g_exeBase) && !IsInCharge(tracker)) {
     w.pushed = true;
     log::Info("[Desafío] Ya estoy en el punto de inicio del desafío {:X}; aviso al anfitrión", id);
     reinterpret_cast<AnswerFn>(g_exeBase + kSendAcceptRva)(Manager(), nullptr);
@@ -350,23 +362,15 @@ void UpdateDetour(void* tracker, float seconds) {
   }
 }
 
-// Todos los jugadores de la partida, un bit por cada uno.
-uint64_t WithEveryone(uint64_t players) {
-  if (!game::session::IsHost(g_exeBase) || game::session::PlayingAlone(g_exeBase)) {
-    return players;
-  }
-  const uint32_t count = std::min<uint32_t>(game::session::PlayerCount(g_exeBase), kMaxPlayers);
-  return players | ((1ull << count) - 1);
-}
-
 void* CreateDetour(void* table, uint64_t players) {
-  const uint64_t everyone = WithEveryone(players);
-  log::Info("[Desafío] Nuevo desafío para los jugadores {:X} (lo eligió {:X})", everyone, players);
-  return g_originalCreate(table, everyone);
+  const uint64_t together = challenge_players::WithNearby(players);
+  log::Info("[Desafío] Nuevo desafío para los jugadores {:X} (lo eligió {:X})", together, players);
+  return g_originalCreate(table, together);
 }
 
+// La llama la misma función que la anterior, justo después: nadie se movió entre las dos.
 void SetupDetour(void* tracker, uint32_t id, uint64_t players, int32_t owner, uint8_t a, uint8_t b) {
-  g_originalSetup(tracker, id, WithEveryone(players), owner, a, b);
+  g_originalSetup(tracker, id, challenge_players::WithNearby(players), owner, a, b);
 }
 
 void StartDetour(void* manager, uint32_t id, void* player, uint8_t a) {
@@ -387,10 +391,13 @@ void StartDetour(void* manager, uint32_t id, void* player, uint8_t a) {
   g_originalStart(manager, id, player, a);
 }
 
+// ¿El jugador de esta PC está en ese desafío, y el desafío sigue existiendo?
+bool IsMine(const Watched& watched) { return !watched.leftOut && g_frame - watched.lastFrame < kGoneFrames; }
+
 // El desafío que está esperando "Aceptar / Rechazar" (0 = ninguno).
 uint32_t WaitingChallenge() {
   for (const auto& [tracker, watched] : g_watched) {
-    if (watched.phase == kPhasePrompt && g_frame - watched.lastFrame < kGoneFrames) {
+    if (watched.phase == kPhasePrompt && IsMine(watched)) {
       return Field<uint32_t>(tracker, kChallengeIdOffset);
     }
   }
@@ -451,9 +458,11 @@ void AcceptedDetour(void* tracker) {
 void RejectedDetour(void* tracker) {
   if (Field<int32_t>(tracker, kPhaseOffset) == kPhaseRunning && IsInCharge(tracker) &&
       !game::session::PlayingAlone(g_exeBase)) {
-    log::Info("[Desafío] El otro jugador se salió del desafío; regresamos todos a la ciudad");
-    void* local = reinterpret_cast<LocalPlayerFn>(g_exeBase + kLocalPlayerRva)(Manager());
-    reinterpret_cast<QuitFn>(g_exeBase + kQuitRva)(Manager(), local);
+    log::Info("[Desafío] El otro jugador se salió del desafío; regresan todos a la ciudad");
+    // Lo mismo que hace el juego al salir desde la pausa, aunque esta PC no participe en él.
+    const uint32_t id = Field<uint32_t>(tracker, kChallengeIdOffset);
+    reinterpret_cast<EndFn>(g_exeBase + kEndRva)(tracker, 0, 0);
+    reinterpret_cast<BackToCityFn>(g_exeBase + kBackToCityRva)(Manager(), id, true);
     return;
   }
   g_originalRejected(tracker);
@@ -472,11 +481,13 @@ void CloseLeftoverPrompt() {
   if (!g_promptWasShared || waited < kPromptLeftoverPatience) {
     return;
   }
-  if (!PromptIsOpen()) {
+  // Si cancelan mientras aún se está abriendo, hay que esperarla: después nadie la cerraría y
+  // esta PC se quedaría sin controles.
+  if (!PromptIsOpen() && !PromptIsOpening()) {
     g_promptWasShared = false;  // La cerró quien respondió.
     return;
   }
-  const bool removed = PlayPromptOutro();
+  const bool removed = PromptIsOpen() && PlayPromptOutro();
   if (removed || waited > kPromptOutroPatience) {
     g_promptWasShared = false;
     log::Info("[Desafío] El desafío ya no espera respuesta; cierro la ventana en esta PC (animación de salida: {})",
@@ -507,7 +518,9 @@ void OnFrame() {
 
 }  // namespace
 
-bool AnyActive() { return !g_watched.empty(); }
+bool PlayingHere() {
+  return std::any_of(g_watched.begin(), g_watched.end(), [](const auto& entry) { return IsMine(entry.second); });
+}
 
 void Init(uintptr_t exeBase) {
   g_exeBase = exeBase;
