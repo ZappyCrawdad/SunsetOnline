@@ -394,6 +394,7 @@ DWORD WINAPI ModMain(LPVOID self) {
       so::scene_bystander::Tick();
       so::respawn::Tick();
       so::scene_voices::Tick();
+      so::group_wait::Tick();
     }
     if (globals) {
       globals->Tick();

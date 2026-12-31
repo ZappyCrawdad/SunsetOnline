@@ -11,6 +11,7 @@
 #include "mod/chaos_squad.hpp"
 #include "mod/frame_events.hpp"
 #include "mod/lan_experiment.hpp"
+#include "mod/lobby_keys.hpp"
 #include "mod/steam_lobby.hpp"
 
 #include <algorithm>
@@ -300,7 +301,11 @@ void CommandDetour(void* screen, uint32_t command, const Value* args, uint32_t c
 }
 
 // Un invitado solo puede buscar si el anfitrión ya está jugando: entonces "buscar" es unirse.
+// Quien espera en su propia partida no puede: group_wait lo lleva con el anfitrión.
 bool CanSearch(void*) {
+  if (steam_lobby::WaitingInOwnGame()) {
+    return false;
+  }
   return !steam_lobby::InHostsLobby() || steam_lobby::HostChaosStage() == steam_lobby::HostStage::Playing;
 }
 
@@ -341,7 +346,8 @@ bool Redirect(uintptr_t call, uintptr_t target, const void* replacement) {
 // Invitado: la sala sigue los pasos del anfitrión.
 void FollowHost() {
   using steam_lobby::HostStage;
-  if (ScreenState() != kActive || g_startWhenClosed || game::session::IsGuest(g_base)) {
+  if (ScreenState() != kActive || g_startWhenClosed || steam_lobby::WaitingInOwnGame() ||
+      game::session::IsGuest(g_base)) {
     return;
   }
   const HostStage stage = steam_lobby::HostChaosStage();
@@ -375,6 +381,7 @@ void OnFrame() {
     CallSlot(kCloseSlot);
   }
   KeepKeyboard();
+  lobby_keys::Update(ScreenState() == kActive);
   FollowHost();
   if (!g_startWhenClosed || (IsOpen() && Clock::now() < g_startDeadline)) {
     return;
@@ -390,6 +397,7 @@ void OnFrame() {
 
 void Init(uintptr_t exeBase) {
   g_base = exeBase;
+  lobby_keys::Init(exeBase);
   frame_events::Subscribe(&OnFrame);
 }
 
@@ -421,6 +429,12 @@ void Open(void (*start)(), bool followHost) {
   }
   Screen()[0x198] = 0;  // 1 = se abre desde una partida de Pelotón Caos y pregunta si quieres salir.
   CallSlot(kOpenSlot);
+}
+
+void Close() {
+  if (ScreenState() == kActive) {
+    CallSlot(kCloseSlot);
+  }
 }
 
 bool IsOpen() { return ScreenState() > kClosed; }

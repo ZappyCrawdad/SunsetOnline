@@ -10,7 +10,7 @@
 //   (Shift + Tab).
 //   Invitado: al aceptar la invitación (o "Unirse a la partida"
 //   en Steam) entra a la sala y, ya dentro de su mundo, se une al anfitrión. Si estaba
-//   jugando solo como anfitrión, primero sale al menú principal.
+//   jugando solo, se queda en su partida mientras el anfitrión no empiece (group_wait.hpp).
 //
 // Todo el tráfico del juego entre los de la sala pasa por mod/steam_tunnel.
 
@@ -41,6 +41,12 @@ HostStage HostChaosStage();  // En un invitado. None si no hay sala.
 
 // ¿Esta PC es invitada en la sala de otro? Entonces el anfitrión manda.
 bool InHostsLobby();
+
+// ¿Está en la sala de otro, pero sigue en su propia partida hasta que él empiece?
+bool WaitingInOwnGame();
+
+// ¿La última invitación de esta PC salió de la sala de Pelotón Caos, y aún no empieza?
+bool InvitedToChaos();
 
 // ¿Se aceptó una invitación y falta que el menú principal la atienda? TakeInvite lo borra.
 bool InviteWaiting();

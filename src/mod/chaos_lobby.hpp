@@ -26,6 +26,7 @@ bool Ready();   // ¿Está preparada para abrirse?
 // En el hilo del juego. start: empieza la partida; se llama con la sala ya cerrada.
 // followHost: entrar con el anfitrión, aunque ya esté jugando.
 void Open(void (*start)(), bool followHost = false);
+void Close();
 bool IsOpen();  // También mientras se abre o se cierra.
 bool ClosedToPlay();  // ¿La última vez se cerró para empezar la partida? (si no, el jugador solo la cerró)
 

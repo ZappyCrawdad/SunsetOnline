@@ -85,7 +85,7 @@ No hay que elegir papel: quien invita es el **anfitrión** y quien se une es el 
 1. El anfitrión entra a su partida.
 2. El invitado entra a la suya y pulsa **Ctrl + F9**. El juego sale al menú, vuelve a entrar y se une solo.
 
-En los dos casos, el juego del invitado vuelve un momento al menú antes de unirse. Es normal.
+En los dos casos, el juego del invitado vuelve un momento al menú antes de unirse. Es normal. Si la invitación es para Chaos Squad, primero espera en su partida a que el anfitrión empiece.
 
 **Las misiones** son las de la historia del anfitrión. Si estás cerca de quien la empezó, ven la escena y juegan juntos. Si estás lejos, sigues a lo tuyo y puedes
 acercarte a ayudar.
@@ -94,8 +94,8 @@ acercarte a ayudar.
 
 - **Entrar:** usa la pestaña **Pelotón Caos** del menú de pausa.
 - **La sala:** es la original del juego. El anfitrión marca un distrito, invita a sus amigos y empieza con el botón de buscar partida.
-- **Invitados:** al aceptar la invitación en el menú principal, la sala se abre sola. Entras a la partida cuando el anfitrión empieza.
-- **Cerrar no es salir:** si cierras la sala sigues en el grupo, y un aviso te lo recuerda mientras juegas. Para salir del grupo, pulsa L en la sala.
+- **Invitados:** al aceptar la invitación en el menú principal, la sala se abre sola. Si la aceptas jugando tu campaña, sigues en ella. En los dos casos entras a la partida cuando el anfitrión empieza.
+- **Cerrar no es salir:** si cierras la sala sigues en el grupo, y un letrero pequeño aparece y desaparece abajo a la derecha mientras esperas. Para salir del grupo, pulsa L en la sala.
 - **Teclas de la sala:** WASD o flechas para moverte, Enter para elegir, X para invitar, L para dejar el grupo y Esc para cerrar.
 - **Salir:** usa la misma pestaña de la pausa, o la última opción de **Opciones**. Vuelves a tu campaña.
 

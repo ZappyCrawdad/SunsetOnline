@@ -1,15 +1,18 @@
 #pragma once
 
-// Cerrar la sala de Pelotón Caos no es salir del grupo.
+// Cerrar la sala de Pelotón Caos no es salir del grupo, y aceptar una invitación no saca a nadie
+// de su partida: cada quien sigue jugando mientras espera.
 //
-// Quien la cierra sigue jugando mientras espera, y ya no veía nada que se lo dijera. Aquí
-// sale un aviso de vez en cuando, hasta que empiece la partida, vuelva a abrir la sala o deje
-// el grupo. Cuando el anfitrión empieza, un invitado que esperaba en su propia partida entra solo.
+// Mientras tanto, un letrero pequeño aparece y desaparece abajo a la derecha. Es el que el juego
+// original usaba al buscar partida. Cuando el anfitrión empieza, quien esperaba entra solo.
 
 #include <cstdint>
 
 namespace so::group_wait {
 
 void Init(uintptr_t exeBase);
+void Tick();
+
+bool Waiting();  // ¿Esta PC juega por su cuenta mientras su grupo espera?
 
 }  // namespace so::group_wait

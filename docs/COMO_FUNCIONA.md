@@ -124,12 +124,15 @@ Chaos Squad, pero se quitaron el menú y las cabinas que lo hacían en Xbox.
   empieza la partida en el distrito marcado y el de invitar abre la ventana de Steam. La partida es siempre "pública", que aquí
   significa abierta a tus amigos. El anfitrión comparte por la sala de Steam si espera ahí o ya está jugando: así el invitado ve
   la sala al aceptar la invitación y entra cuando la partida ya existe. Si el invitado acepta en plena partida propia,
-  el mod lo saca al menú principal, y si el anfitrión juega la campaña entra solo. La estrella marca al dueño de la sala de Steam.
-- **El teclado de la sala.** Sus teclas se cambian en `riotsquadmenu.gfx`, en memoria. El juego decide para quién es el teclado con una pila de
-  contextos, y la sala comparte número con las pantallas de misión y de desafío. Si una de ellas se cierra mientras la sala está abierta,
-  la deja sin teclado: el mod lo revisa en cada fotograma y se lo devuelve.
-- **Esperar en grupo (`group_wait.cpp`, `hud_notice.cpp`).** Cerrar la sala no es salir del grupo. Un cartel del propio juego lo recuerda cada 75
-  segundos, y si el anfitrión empieza, el invitado que esperaba en su partida entra solo.
+  entra a la sala de Steam sin dejar su partida, de la que sigue siendo anfitrión. Cuando el otro empieza, el mod lo saca al menú principal,
+  cambia su papel y lo une. Una invitación hecha desde la sala de Pelotón Caos cuenta como "espera ahí" aunque el anfitrión la cierre. La estrella marca al dueño de la sala de Steam.
+- **El teclado de la sala (`lobby_keys.cpp`).** Los menús no reciben el teclado: el juego traduce flechas, WASD, Enter, Espacio, Retroceso y
+  Esc a botones del control, y manda cada botón con un código de tecla propio (el botón X es Tab, el Y es Espacio). X y Y no tienen
+  ninguna tecla, así que el mod lee la X y la L y manda esos códigos. En `riotsquadmenu.gfx`, en memoria, WASD pasa a moverse y Esc a cerrar.
+  El juego decide para quién es el teclado con una pila de contextos, y la sala comparte número con las pantallas de misión y de
+  desafío. Si una de ellas se cierra mientras la sala está abierta, la deja sin teclado: el mod lo revisa y se lo devuelve.
+- **Esperar en grupo (`group_wait.cpp`).** Cerrar la sala no es salir del grupo. El letrero es el original de "buscando partida": el mod
+  cambia su texto (`CS_LOBBY_SEARCHING`) y lo enseña 4 de cada 7 segundos. Si el anfitrión empieza, quien esperaba entra solo.
 - **Cambio de modo (`mode_switch.cpp`).** Pasa de la campaña a Chaos Squad, y al revés, detrás de la pantalla de carga.
 - **Misiones (`mission_world.cpp`, `campaign_guard.cpp`).** Los dos modos comparten el archivo de guardado. El mod reinicia las misiones de
   Chaos Squad al empezar una ronda y protege el estado de las de la campaña.

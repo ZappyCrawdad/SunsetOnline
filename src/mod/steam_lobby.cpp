@@ -9,7 +9,7 @@
 #include "game/steam_lobby_api.hpp"
 #include "mod/chaos_lobby.hpp"
 #include "mod/chaos_session.hpp"
-#include "mod/guest_exit.hpp"
+#include "mod/group_wait.hpp"
 #include "mod/hud_notice.hpp"
 #include "mod/lan_experiment.hpp"
 #include "mod/lan_host.hpp"
@@ -59,9 +59,13 @@ std::atomic<uint64_t> g_wantedLobby{0};  // Invitación aceptada que falta atend
 std::atomic<HostStage> g_hostStage{HostStage::None};
 std::atomic<bool> g_inviteWaiting{false};
 std::atomic<bool> g_inHostsLobby{false};
+// Entramos a la sala de otro sin dejar nuestra partida: todavía somos su anfitriona.
+std::atomic<bool> g_waitingInOwnGame{false};
+// La última invitación se mandó desde la sala de Pelotón Caos: quien la acepte espera a que empiece.
+std::atomic<bool> g_invitedToChaos{false};
 std::atomic<bool> g_leaveRequested{false};
 std::atomic<bool> g_inviteWhenReady{false};  // Abrir la ventana de invitar cuando exista la sala.
-std::atomic<bool> g_busyHandled{false};  // Ya atendimos que la invitación llegó en plena partida.
+std::atomic<bool> g_busyWarned{false};  // Ya avisamos que la invitación llegó en una partida con más gente.
 std::string g_sharedIp;
 std::string g_sharedStage;
 std::set<uint64_t> g_knownMembers;
@@ -69,6 +73,9 @@ bool g_keyWasDown = false;
 std::optional<Clock::time_point> g_joinAt;        // Cuándo pedir unirse a la partida.
 std::optional<Clock::time_point> g_ungroupedSince;  // Invitado sin grupo, en el menú principal.
 std::optional<Clock::time_point> g_noSessionSince;  // Anfitrión: desde cuándo no hay sesión.
+
+// ¿La sala en la que estamos es la nuestra?
+bool OwnsLobby() { return g_hosts && !g_waitingInOwnGame; }
 
 uint32_t LocalIp() {
   return memory::SafeRead<uint32_t>(g_exe.base + game::net::kConfigRva + game::net::kLocalIpOffset).value_or(0);
@@ -114,17 +121,22 @@ bool SwitchRoleInMenu(LanRole role) {
   return true;
 }
 
-// Qué hace esta PC (anfitriona). Cargar Pelotón Caos cuenta como seguir en su sala.
+// Qué hace esta PC (anfitriona). Cargar Pelotón Caos cuenta como seguir en su sala, y también
+// volver a la campaña mientras el grupo espera.
 std::string MyStage() {
   const bool playing = game::IsCurrentMode(g_exe, game::GameMode::Gameplay);
   if (chaos_session::Active() && playing) {
+    g_invitedToChaos = false;
     return kStagePlaying;
   }
   const bool loading = chaos_session::Active() && !InMainMenu();
   if (chaos_lobby::IsOpen() || chaos_session::Starting() || loading) {
     return kStageLobby;
   }
-  return playing ? kStageCampaign : "";
+  if (!playing) {
+    return "";
+  }
+  return g_invitedToChaos || group_wait::Waiting() ? kStageLobby : kStageCampaign;
 }
 
 HostStage ReadHostStage() {
@@ -136,7 +148,7 @@ HostStage ReadHostStage() {
 }
 
 void ShareStage() {
-  if (!g_hosts) {
+  if (!OwnsLobby()) {
     g_hostStage = ReadHostStage();
   } else if (const std::string stage = MyStage(); stage != g_sharedStage) {
     api::SetMemberData(g_lobby, kStageKey, stage);
@@ -145,22 +157,22 @@ void ShareStage() {
 }
 
 void OnJoinRequest(uint64_t lobby) {
-  g_busyHandled = false;
+  g_busyWarned = false;
   g_wantedLobby = lobby;
 }
 
-// La invitación llegó mientras esta PC juega su propia partida como anfitriona.
-void LeaveOwnGame() {
-  if (g_busyHandled || !game::IsCurrentMode(g_exe, game::GameMode::Gameplay)) {
-    return;  // Si aún carga, esperamos a que entre.
+// La invitación llegó durante nuestra propia partida. ¿Podemos esperar en ella al anfitrión?
+bool CanWaitInOwnGame() {
+  if (!game::IsCurrentMode(g_exe, game::GameMode::Gameplay)) {
+    return false;  // Si aún carga, esperamos a que entre.
   }
-  g_busyHandled = true;
   if (lan_role::CanSwitch() && game::session::PlayingAlone(g_exe.base)) {
-    log::Info("[Steam] Dejo tu partida y voy al menú principal para unirte a la sala de tu amigo");
-    guest_exit::RequestMainMenu();
-  } else {
+    return true;
+  }
+  if (!g_busyWarned.exchange(true)) {
     log::Warn("[Steam] Hay más jugadores en tu partida. Sal al menú principal y te uno a la sala de tu amigo");
   }
+  return false;
 }
 
 void OnSessionRequest(uint64_t user) {
@@ -182,10 +194,24 @@ void Leave(const char* why) {
   g_sharedStage.clear();
   g_hostStage = HostStage::None;
   g_inHostsLobby = false;
+  g_waitingInOwnGame = false;
+  g_invitedToChaos = false;
   g_inviteWaiting = false;
   g_knownMembers.clear();
   g_joinAt.reset();
   steam_tunnel::SetPeers(steam::MyId(), LocalIp(), {});
+}
+
+void EnterLobby(uint64_t lobby) {
+  log::Info("[Steam] Entrando a la sala de Steam...");
+  g_call = api::JoinLobby(lobby);
+  g_callIsJoin = true;
+}
+
+// Ya no hay partida propia que cuidar: el menú principal y LanExperiment siguen al anfitrión.
+void FollowHostFromMenu() {
+  g_joinAt = Clock::now() + kJoinDelay;
+  g_inviteWaiting = true;
 }
 
 void FinishCall() {
@@ -201,14 +227,18 @@ void FinishCall() {
     g_call = 0;
     if (state == api::CallState::Failed || result.response != 1) {
       log::Warn("[Steam] No pude entrar a la sala (respuesta {})", result.response);
+      g_waitingInOwnGame = false;
       return;
     }
     g_lobby = result.lobby;
     g_inHostsLobby = true;
-    log::Info("[Steam] Entré a la sala de {}. En cuanto estés dentro de tu partida, me uno",
-              api::FriendName(api::LobbyOwner(g_lobby)));
-    g_joinAt = Clock::now() + kJoinDelay;
-    g_inviteWaiting = true;
+    const std::string host = api::FriendName(api::LobbyOwner(g_lobby));
+    if (g_waitingInOwnGame) {
+      log::Info("[Steam] Entré a la sala de {}. Sigues en tu partida hasta que empiece", host);
+    } else {
+      log::Info("[Steam] Entré a la sala de {}. En cuanto estés dentro de tu partida, me uno", host);
+      FollowHostFromMenu();
+    }
     return;
   }
   api::LobbyCreated result{};
@@ -288,11 +318,14 @@ std::vector<Member> OtherMembers() {
 
 HostStage HostChaosStage() { return g_hostStage; }
 bool InHostsLobby() { return g_inHostsLobby; }
+bool WaitingInOwnGame() { return g_waitingInOwnGame && g_inHostsLobby; }
+bool InvitedToChaos() { return g_invitedToChaos; }
 void LeaveGroup() { g_leaveRequested = true; }
 bool InviteWaiting() { return g_inviteWaiting; }
 bool TakeInvite() { return g_inviteWaiting.exchange(false); }
 
 void OpenInvite() {
+  g_invitedToChaos = chaos_lobby::IsOpen();
   const uint64_t lobby = g_lobby;
   if (lobby == 0) {
     if (SwitchRoleInMenu(LanRole::Host)) {
@@ -337,7 +370,7 @@ void Tick() {
     SwitchRoleInMenu(LanRole::Host);  // Otra vez por su cuenta: puede empezar e invitar.
   }
   // Steam le pasa la sala a otro cuando su dueño se va. Sin anfitrión ya no hay grupo.
-  if (!g_hosts && g_call == 0 && g_lobby != 0 && api::LobbyOwner(g_lobby) == steam::MyId()) {
+  if (!OwnsLobby() && g_call == 0 && g_lobby != 0 && api::LobbyOwner(g_lobby) == steam::MyId()) {
     Leave("el anfitrión cerró la sala");
     CancelJoin();
   }
@@ -352,34 +385,40 @@ void Tick() {
   }
   // Con una llamada a medias esperamos: así sabemos de qué sala hay que salir.
   if (const bool hosts = lan_role::Current() == LanRole::Host; hosts != g_hosts && g_call == 0) {
-    Leave("cambiaste entre anfitrión e invitado");
+    if (WaitingInOwnGame()) {
+      g_waitingInOwnGame = false;  // Ya éramos de esa sala: solo faltaba dejar la partida propia.
+      FollowHostFromMenu();
+    } else {
+      Leave("cambiaste entre anfitrión e invitado");
+    }
     g_hosts = hosts;
+  }
+  const bool changingMode = chaos_session::Starting() || chaos_session::SwitchPending();
+  if (g_hosts && WaitingInOwnGame() && !changingMode) {
+    SwitchRoleInMenu(LanRole::JoinOnKey);  // Al llegar al menú principal (group_wait nos lleva).
   }
 
   // Con una llamada a medias, la invitación espera su turno.
   if (const uint64_t wanted = g_call == 0 ? g_wantedLobby.exchange(0) : 0; wanted != 0) {
     if (g_hosts) {
       if (wanted == g_lobby) {
-        log::Info("[Steam] Esa invitación es de tu propia sala");
+        log::Info("[Steam] Ya estás en esa sala");
+      } else if (!SwitchRoleInMenu(LanRole::JoinOnKey) && CanWaitInOwnGame()) {
+        Leave("voy a la de un amigo");
+        g_waitingInOwnGame = true;
+        EnterLobby(wanted);
       } else {
-        // La sala nueva espera: al cambiar de papel (abajo, en la siguiente vuelta) entramos.
-        g_wantedLobby = wanted;
-        if (!SwitchRoleInMenu(LanRole::JoinOnKey)) {
-          LeaveOwnGame();
-        }
+        g_wantedLobby = wanted;  // Al cambiar de papel, en la siguiente vuelta, entramos.
       }
     } else if (wanted != g_lobby) {
       Leave("voy a otra sala");
-      log::Info("[Steam] Entrando a la sala de Steam...");
-      g_call = api::JoinLobby(wanted);
-      g_callIsJoin = true;
+      EnterLobby(wanted);
     } else if (!game::session::PlayingAlone(g_exe.base)) {
       log::Info("[Steam] Ya estás en la partida de esa sala");
     } else {
       // Saliste de la partida, pero no de la sala: solo falta volver a unirse.
       log::Info("[Steam] Ya estaba en esa sala; me uno otra vez a la partida");
-      g_joinAt = Clock::now() + kJoinDelay;
-      g_inviteWaiting = true;
+      FollowHostFromMenu();
     }
   }
 
@@ -391,7 +430,7 @@ void Tick() {
   if (g_lobby == 0) {
     return;
   }
-  if (g_hosts) {
+  if (OwnsLobby()) {
     if (inSession) {
       g_noSessionSince.reset();
     } else if (!g_noSessionSince) {
