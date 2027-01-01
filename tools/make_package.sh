@@ -24,7 +24,9 @@ set_option chaos_squad 1
 set_option carpeta_propia 0  # La carpeta aparte es solo para pruebas.
 
 # BOM y saltos de línea de Windows, para que el Bloc de notas muestre bien los acentos.
-{ printf '\xEF\xBB\xBF'; sed "s/@VERSION@/$version/g; s/\$/\r/" "$root/tools/package/LEEME.txt"; } > "$work/$name/LEEME.txt"
+for text in LEEME.txt README_EN.txt; do
+  { printf '\xEF\xBB\xBF'; sed "s/@VERSION@/$version/g; s/\$/\r/" "$root/tools/package/$text"; } > "$work/$name/$text"
+done
 (cd "$work/$name" && sha256sum XInput9_1_0.dll SunsetOnline.dll SunsetOnline.ini > SHA256SUMS.txt)
 
 rm -f "$out/$name.zip"

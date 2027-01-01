@@ -1,5 +1,7 @@
 # SunsetOnline
 
+**Español** · [English](README.en.md)
+
 Mod no oficial que devuelve el multijugador a **Sunset Overdrive** en Steam (PC). Permite jugar la campaña en grupo y
 recupera **Chaos Squad** (Pelotón Caos), el modo cooperativo que la versión de PC no incluye en sus menús.
 
@@ -66,7 +68,7 @@ Necesitas tu propia copia de Sunset Overdrive en Steam. Todos los jugadores debe
    -riot_squad -lan -cryptography none
    ```
 
-El `.zip` trae las instrucciones completas en `LEEME.txt` y los códigos SHA-256 para comprobar los archivos.
+El `.zip` trae las instrucciones completas en `LEEME.txt` (en inglés, `README_EN.txt`) y los códigos SHA-256 para comprobar los archivos.
 
 **Desinstalar:** borra esos tres archivos y vuelve a poner tu `commandline.txt` original.
 
