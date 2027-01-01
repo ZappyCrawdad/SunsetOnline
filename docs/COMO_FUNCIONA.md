@@ -123,8 +123,9 @@ aparte de su propia partida.
   anfitrión: ocultarlo y bloquear sus controles.
   También corrige la lista de actividades del menú de pausa: en la campaña el juego la llenaba con la partida propia del invitado, y ahora usa
   la del anfitrión. Elegir otra misión en esa lista solo cambia la que sigue el invitado; no cancela la del grupo.
-- **Negro al recargar la ciudad (`world_reload.cpp`).** Al cancelar una misión la ciudad se recarga. En grupo, el juego dejaba la pantalla en
-  negro hasta que cargaran todos los jugadores. En la historia, cada PC quita su negro cuando termina lo suyo.
+- **Negro al recargar la ciudad (`world_reload.cpp`).** Al cancelar una misión la ciudad se recarga y el juego la tapa con un telón.
+  No lo quita si cree que una ventana de misión está por abrirse. Si en esta PC no hay ninguna abierta, el mod lo quita al volver a jugar.
+  Durante 20 segundos anota en el registro si la pantalla se ve negra (`screen_light.cpp`: solo el brillo promedio, sin guardar imágenes).
 
 ## Los jugadores en el mapa
 

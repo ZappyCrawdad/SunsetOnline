@@ -2,12 +2,11 @@
 
 // La pantalla negra después de recargar la ciudad (al cancelar o repetir una misión).
 //
-// Tras la carga, el juego pone a cada personaje en su sitio con la pantalla en negro. En grupo,
-// además, espera a que terminen TODOS los jugadores: la PC más rápida se quedaba en negro
-// esperando a la más lenta. En la historia nadie necesita esperar a nadie, así que cada PC
-// quita su negro en cuanto termina lo suyo. En Pelotón Caos se queda como en el original.
+// Tras la carga, el juego quita un telón negro que puso sobre la ciudad, pero no lo hace si cree
+// que hay una ventana de misión por abrirse. En grupo esa ventana puede ser de otro jugador. Si
+// aquí no hay ninguna abierta, el mod quita el telón.
 //
-// También apunta en el registro cuánto dura cada paso ([Recarga]).
+// También apunta en el registro cada paso y si la pantalla se ve negra ([Recarga]).
 
 #include <cstdint>
 
