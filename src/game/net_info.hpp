@@ -106,7 +106,7 @@ inline constexpr size_t kRoomInfoSize = 0xF8;  // Bytes de cada partida que lleg
 // Sala = info de 0xB4 bytes (la que manda el anfitrión) + dirección del anfitrión.
 inline constexpr size_t kRoomSessionTypeOffset = 0xB0;  // Join se lo pasa a StartSession como tipo.
 inline constexpr size_t kRoomHostAddressOffset = 0xB4;
-inline constexpr size_t kAddressIpOffset = 0x08;        // 4 bytes, p. ej. C0 A8 64 0F = 192.168.100.15.
+inline constexpr size_t kAddressIpOffset = 0x08;        // 4 bytes, p. ej. C0 A8 01 0F = 192.168.1.15.
 
 using RoomListParamsCtorFn = void* (*)(void* params);
 using RoomListParamsSetFn = void (*)(void* params, int32_t value);
