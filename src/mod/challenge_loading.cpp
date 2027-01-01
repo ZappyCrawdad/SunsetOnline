@@ -357,6 +357,9 @@ void UpdateDetour(void* tracker, float seconds) {
     log::Info("[Desafío] El desafío terminó pero no pasa a los resultados; lo paso yo");
     SetSharedPhase(tracker, kPhaseResults);
   }
+  if (phase == 0) {
+    challenge_players::ReleaseCurtain(tracker);
+  }
   if (phase == 0 && holds <= 0) {
     g_watched.erase(found);
   }

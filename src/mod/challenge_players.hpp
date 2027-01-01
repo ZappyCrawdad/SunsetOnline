@@ -20,6 +20,9 @@ bool LeftOut(void* tracker);
 // Llama a update() sin que el desafío de otros tape la pantalla de esta PC.
 void UpdateLeftOut(void* tracker, void (*update)(void* tracker, float seconds), float seconds);
 
+// Quita el telón negro que quedó puesto al cerrar los resultados. Se llama cuando el desafío ya no existe.
+void ReleaseCurtain(void* tracker);
+
 void Init(uintptr_t exeBase);
 void Tick();
 
