@@ -196,5 +196,5 @@ El mod usa tu partida normal, la misma que sin el mod.
 
 ## Preparar una versión
 
-`tools/make_guest_package.sh` arma el `.zip` con los archivos, los ajustes de invitado y las instrucciones. Cada versión se publica en
+`tools/make_package.sh` arma el `.zip` con los archivos, los ajustes y las instrucciones. Es el mismo para todos los jugadores. Cada versión se publica en
 [Releases](https://github.com/ZappyCrawdad/SunsetOnline/releases) con su lista de cambios.

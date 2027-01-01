@@ -1,9 +1,10 @@
-SunsetOnline @VERSION@ - paquete para el invitado
-=================================================
+SunsetOnline @VERSION@
+====================
 
 Mod no oficial para jugar Sunset Overdrive (Steam, PC) en grupo.
-Necesitas tu propia copia del juego en Steam. El anfitrión debe tener esta
-misma versión del mod (@VERSION@) y ser tu amigo en Steam.
+Cada jugador necesita su propia copia del juego en Steam y esta misma versión
+del mod (@VERSION@). Sirve igual para quien invita y para quien se une. Para
+jugar por internet deben ser amigos en Steam.
 
 
 ANTES DE EMPEZAR
@@ -11,12 +12,13 @@ ANTES DE EMPEZAR
 1. Comprueba que los archivos no cambiaron. Abre PowerShell en esta carpeta y
    escribe:
        Get-FileHash *.dll, *.ini
-   Los códigos deben ser iguales a los de SHA256SUMS.txt. Pide al anfitrión que
-   te diga los suyos por otro medio para comparar.
+   Los códigos deben ser iguales a los de SHA256SUMS.txt. Compara el de
+   SunsetOnline.dll con el que aparece en la página de la descarga.
 2. Guarda una copia de tu partida: el mod usa la misma de siempre. Está en esta
    carpeta (pégala en la barra del Explorador):
        %LOCALAPPDATA%\Sunset\Saves
-3. No desactives tu antivirus. Si avisa de algo, detente y dile al anfitrión.
+3. No desactives tu antivirus. Si avisa de algo, detente y pregunta
+   antes de seguir.
 
 
 INSTALAR
@@ -43,6 +45,14 @@ No hay que desinstalar nada ni volver a tocar commandline.txt. Tu partida no
 cambia. Todos los jugadores deben actualizar a la misma versión.
 
 
+INVITAR
+-------
+1. Abre el juego desde Steam y entra a tu partida.
+2. Pulsa Ctrl + F10, o invita desde tu lista de amigos de Steam. Quien invita es
+   el anfitrión.
+Para Pelotón Caos, usa su pestaña en el menú de pausa.
+
+
 UNIRTE A LA PARTIDA
 -------------------
 1. El anfitrión abre el juego, entra a su partida y te invita desde Steam.
@@ -58,10 +68,10 @@ Si Windows pregunta por el firewall, permite solo redes privadas.
 
 SI ALGO FALLA
 -------------
-Cierra el juego y manda al anfitrión el archivo SunsetOnline.log, que está junto
-a Sunset.exe. Hazlo antes de volver a abrir el juego, porque se reemplaza.
+Cierra el juego y copia el archivo SunsetOnline.log, que está junto a
+Sunset.exe. Hazlo antes de volver a abrir el juego, porque se reemplaza.
 El registro puede incluir direcciones IP y tu nombre de Steam: mándalo solo a
-alguien de confianza.
+alguien de confianza y no lo publiques.
 
 
 DESINSTALAR

@@ -6,8 +6,7 @@ recupera **Chaos Squad** (Pelotón Caos), el modo cooperativo que la versión de
 > [!WARNING]
 > El mod está en desarrollo. Se puede jugar, pero todavía hay errores. Guarda una copia de tu partida antes de usarlo.
 
-**[Descargar la última versión](https://github.com/ZappyCrawdad/SunsetOnline/releases/latest)** ·
-[Novedades de cada versión](https://github.com/ZappyCrawdad/SunsetOnline/releases) ·
+**[Descargas y novedades de cada versión](https://github.com/ZappyCrawdad/SunsetOnline/releases)** ·
 [Cómo funciona por dentro](docs/COMO_FUNCIONA.md)
 
 <p align="center"><img src="docs/img/separador_principal.webp" alt="" width="100%"></p>
@@ -58,7 +57,7 @@ En las capturas cambiamos los nombres de los jugadores.
 
 Necesitas tu propia copia de Sunset Overdrive en Steam. Todos los jugadores deben usar **la misma versión** del mod.
 
-1. Descarga el `.zip` de la [última versión](https://github.com/ZappyCrawdad/SunsetOnline/releases/latest) y descomprímelo.
+1. Descarga el `.zip` de la [última versión](https://github.com/ZappyCrawdad/SunsetOnline/releases) y descomprímelo.
 2. En Steam, haz clic derecho en Sunset Overdrive, **Administrar**, **Ver archivos locales**. Se abre la carpeta de `Sunset.exe`.
 3. Copia ahí `XInput9_1_0.dll`, `SunsetOnline.dll` y `SunsetOnline.ini`.
 4. Haz una copia de `commandline.txt`. Después agrega esto al final de su línea, sin borrar lo que ya tiene:
