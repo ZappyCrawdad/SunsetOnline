@@ -2,6 +2,10 @@
 
 **Español** · [English](README.en.md)
 
+> **In English:** SunsetOnline is an unofficial mod that brings multiplayer back to Sunset Overdrive on Steam (PC): the campaign in a group
+> and Chaos Squad, over the internet or LAN. Read the **[full guide in English](README.en.md)**, or go to the
+> **[downloads](https://github.com/ZappyCrawdad/SunsetOnline/releases)**.
+
 Mod no oficial que devuelve el multijugador a **Sunset Overdrive** en Steam (PC). Permite jugar la campaña en grupo y
 recupera **Chaos Squad** (Pelotón Caos), el modo cooperativo que la versión de PC no incluye en sus menús.
 

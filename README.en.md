@@ -9,7 +9,7 @@ Unofficial mod that brings multiplayer back to **Sunset Overdrive** on Steam (PC
 > The mod is still in development. It is playable, but there are still bugs. Back up your save before you use it.
 
 **[Downloads and release notes](https://github.com/ZappyCrawdad/SunsetOnline/releases)** ·
-[How it works inside (in Spanish)](docs/COMO_FUNCIONA.md)
+[How it works inside](docs/HOW_IT_WORKS.md)
 
 <p align="center"><img src="docs/img/separador_principal.webp" alt="" width="100%"></p>
 
@@ -129,7 +129,7 @@ cmake -S . -B build
 cmake --build build --config Release
 ```
 
-[docs/COMO_FUNCIONA.md](docs/COMO_FUNCIONA.md) explains the parts of the mod and what we know about the game (in Spanish).
+[docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md) explains the parts of the mod and what we know about the game. The code comments are in Spanish.
 
 **Project rules**
 

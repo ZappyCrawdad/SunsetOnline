@@ -1,5 +1,7 @@
 # Cómo funciona SunsetOnline
 
+**Español** · [English](HOW_IT_WORKS.md)
+
 Este documento explica las partes del mod y lo que sabemos del juego. Los cambios de cada versión están en
 [Releases](https://github.com/ZappyCrawdad/SunsetOnline/releases).
 

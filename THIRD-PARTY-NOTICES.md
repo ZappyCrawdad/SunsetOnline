@@ -1,10 +1,13 @@
-# Código de terceros
+# Código de terceros / Third-party code
 
 ## Sunset Overdrive Reborn
 
 `src/mod/message_queues.cpp`, `src/mod/cinematic_sync.cpp`, `src/mod/scene_cast.cpp`, `src/mod/city_sync.cpp`,
 `src/mod/scene_voices.cpp`, `src/game/save_file.cpp` y `src/mod/session_saves.cpp` usan ideas, direcciones del juego y partes de la lógica de
 [Sunset Overdrive Reborn](https://github.com/KowabungaOfficial/Sunset-Overdrive-Reborn), con esta licencia:
+
+These files use ideas, game addresses and parts of the logic from
+[Sunset Overdrive Reborn](https://github.com/KowabungaOfficial/Sunset-Overdrive-Reborn), under this license:
 
 MIT License
 
