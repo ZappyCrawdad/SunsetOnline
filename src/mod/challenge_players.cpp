@@ -54,21 +54,6 @@ constexpr const char* kHideScoreCounter = "HidePersistentScoreCounter";
 constexpr uintptr_t kHideCurtainRva = 0x52F940;  // (interfaz, segundos, retraso)
 constexpr float kCurtainSeconds = 0.5F;          // Los mismos tiempos que usa el juego.
 
-// --- Los aros de las carreras ----------------------------------------------------------
-// RingChanged(aro, cambios): lo que hace cada PC cuando le toca a otro aro. El marcador solo sale a
-// los participantes, pero el aro se dibuja en todas las PCs.
-constexpr uintptr_t kRingChangedRva = 0x629A30;
-constexpr std::array<uint8_t, 10> kRingChangedExpected{
-    0x48, 0x89, 0x5C, 0x24, 0x10,  // mov [rsp+0x10], rbx
-    0x57,                          // push rdi
-    0x48, 0x83, 0xEC, 0x60,        // sub rsp, 0x60
-};
-constexpr size_t kRingActorOffset = 0x08;
-constexpr size_t kRingCurrentOffset = 0x48;  // La máscara de quienes tienen que pasar por él.
-constexpr size_t kRingNextOffset = 0x50;     // La de quienes lo tienen después.
-constexpr uintptr_t kHideModelRva = 0x1815C50;  // (modelo). Solo deja de dibujarse: el aro sigue funcionando.
-using RingChangedFn = void (*)(void* ring, void* changes);
-
 // --- Alejarse ------------------------------------------------------------------------
 // IsOutside(desafío, personaje). El juego pregunta por cada participante, y con uno solo que
 // lleve unos segundos fuera del área todos pierden.
@@ -94,10 +79,8 @@ using LocalChallengeFn = void* (*)(void* manager);
 
 uintptr_t g_base = 0;
 bool g_phaseHooked = false;
-bool g_ringHooked = false;
 bool g_callsRedirected = false;
 PhaseChangedFn g_phaseChanged = nullptr;
-RingChangedFn g_ringChanged = nullptr;
 
 template <class T>
 T& Field(void* object, size_t offset) {
@@ -145,20 +128,6 @@ void PhaseChangedDetour(void* tracker, void* changes) {
   if (Field<int32_t>(tracker, kPhaseOffset) == kPhaseRunning && LeftOut(tracker)) {
     log::Info("[Desafío] Empezó un desafío de otro jugador que está lejos; quito su marcador de esta pantalla");
     HideScoreboard();
-  }
-}
-
-void RingChangedDetour(void* ring, void* changes) {
-  g_ringChanged(ring, changes);
-  const uint64_t racers = Field<uint64_t>(ring, kRingCurrentOffset) | Field<uint64_t>(ring, kRingNextOffset);
-  const uint64_t me = BitOf(players::LocalHandle(g_base));
-  if (racers == 0 || me == 0 || (racers & me) != 0 || game::session::PlayingAlone(g_base)) {
-    return;
-  }
-  void* model = Field<void*>(Field<void*>(ring, kRingActorOffset), 0);
-  if (model) {
-    log::Info("[Desafío] Oculto un aro de la carrera de otro jugador");
-    GameFunction<void (*)(void*)>(kHideModelRva)(model);
   }
 }
 
@@ -287,8 +256,6 @@ void Init(uintptr_t exeBase) { g_base = exeBase; }
 void Tick() {
   g_phaseHooked = g_phaseHooked || hook::Install("Desafío", "cambiar de fase", g_base + kPhaseChangedRva,
                                                  kPhaseChangedExpected, &PhaseChangedDetour, &g_phaseChanged);
-  g_ringHooked = g_ringHooked || hook::Install("Desafío", "aros de las carreras", g_base + kRingChangedRva,
-                                               kRingChangedExpected, &RingChangedDetour, &g_ringChanged);
   g_callsRedirected = g_callsRedirected || RedirectCalls();
 }
 

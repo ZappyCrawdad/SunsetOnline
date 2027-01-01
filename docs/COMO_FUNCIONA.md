@@ -95,7 +95,7 @@ aparte de su propia partida.
   jugadores que tenga a menos de 60 m. Los demás siguen con lo suyo: sin ventana, sin pantalla de carga, sin viaje al inicio y sin marcador.
   Se pierde por salir del área solo cuando ya no queda nadie dentro. Al terminar, el juego reinicia la ciudad y recoloca a todos; si hay
   alguien lejos, el mod se salta ese reinicio. Al aceptar los resultados, el juego pone un telón negro que solo quita el anfitrión: en las
-  demás PCs lo quita el mod. Los aros de las carreras solo se dibujan a los participantes. En Pelotón Caos participan todos, como en el original.
+  demás PCs lo quita el mod. Los aros de las carreras se dibujan en todas las PCs, como en el original. En Pelotón Caos participan todos, como en el original.
 - **Cada quien a su ritmo (`own_pace.cpp`).** Los guiones de una misión ponen la escena, funden a negro y llevan a todos al mismo lugar. La
   misión es de quien esté a menos de 60 metros de sus escenas. Un jugador que esté lejos se salta las tres cosas; si está cerca, participa
   como siempre.
